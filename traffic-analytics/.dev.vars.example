@@ -1,0 +1,6 @@
+# Local development does not require Access credentials because localhost is allowed.
+# These values document the production settings expected in wrangler.toml.
+ADMIN_EMAILS="your-email@example.com"
+ACCESS_TEAM_DOMAIN="your-team.cloudflareaccess.com"
+ACCESS_AUD="your-access-application-aud"
+

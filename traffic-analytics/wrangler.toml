@@ -1,0 +1,33 @@
+name = "blog-view-counter"
+main = "src/index.js"
+compatibility_date = "2026-05-11"
+workers_dev = false
+routes = [
+  { pattern = "views.duckee.top", custom_domain = true }
+]
+
+# Replace the placeholder D1 ID after running:
+# npx wrangler d1 create duckling-traffic
+[[d1_databases]]
+binding = "DB"
+database_name = "duckling-traffic"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+# Read-only fallback used while importing the existing counters.
+[[kv_namespaces]]
+binding = "LEGACY_VIEW_COUNTS"
+id = "0beccd704c6b4c469244fdbfafea4896"
+preview_id = "1761a60e0e934af3b19ff5e570b17d5a"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = true
+
+[vars]
+ALLOWED_ORIGINS = "https://www.duckee.top,https://blog.duckee.top"
+ADMIN_EMAILS = "REPLACE_WITH_YOUR_EMAIL"
+ACCESS_TEAM_DOMAIN = "REPLACE_WITH_YOUR_TEAM.cloudflareaccess.com"
+ACCESS_AUD = "REPLACE_WITH_ACCESS_APPLICATION_AUD"
+TIME_ZONE = "Asia/Shanghai"

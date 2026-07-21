@@ -852,11 +852,11 @@
         <div class="telemetry-readout">
           <div class="telemetry-head">
             <span class="telemetry-live"><i class="live-dot" aria-hidden="true"></i>Edge counter</span>
-            <span class="telemetry-endpoint mono" translate="no">POST /counter/site-views</span>
+            <span class="telemetry-endpoint mono" translate="no">POST /api/v1/views</span>
           </div>
           <output class="counter-value" id="viewCounter" aria-label="正在获取访问次数">——</output>
           <span class="sr-only" id="counterAnnouncement" aria-live="polite"></span>
-          <div class="telemetry-meta" aria-hidden="true"><span>KV backed</span><span>Global edge</span><span>Total page views</span></div>
+          <div class="telemetry-meta" aria-hidden="true"><span>D1 backed</span><span>Atomic write</span><span>Total page views</span></div>
         </div>
       </section>
     </div>
@@ -877,7 +877,7 @@
     (() => {
       const EMAIL = '2275628883@qq.com';
       const CONTRIBUTION_API = 'https://github-contributions-api.jogruber.de/v4/DuckLing-IO';
-      const COUNTER_API = 'https://views.duckee.top/counter/site-views';
+      const COUNTER_API = 'https://views.duckee.top/api/v1/views';
       const currentYear = new Date().getFullYear();
       const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -1046,7 +1046,14 @@
         const isLocalPreview = ['', 'localhost', '127.0.0.1'].includes(window.location.hostname);
 
         try {
-          const response = await fetch(COUNTER_API, { method: isLocalPreview ? 'GET' : 'POST', headers: { Accept: 'application/json' } });
+          const requestUrl = isLocalPreview
+            ? `${COUNTER_API}?site=home&path=${encodeURIComponent('/')}`
+            : COUNTER_API;
+          const response = await fetch(requestUrl, {
+            method: isLocalPreview ? 'GET' : 'POST',
+            headers: { Accept: 'application/json', ...(isLocalPreview ? {} : { 'Content-Type': 'application/json' }) },
+            body: isLocalPreview ? undefined : JSON.stringify({ site: 'home', path: '/', title: 'DuckLing 首页' }),
+          });
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
           const payload = await response.json();
           const count = Number(payload.views ?? payload.count ?? payload.value);

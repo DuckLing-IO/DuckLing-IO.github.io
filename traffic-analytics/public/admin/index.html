@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#090b0f">
+  <title>Traffic Console · DuckLing</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23121821'/%3E%3Cpath d='M8 21V16m8 5V11m8 10V7' stroke='%23b9c9d8' stroke-width='3'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <div class="shell">
+    <aside class="rail" aria-label="统计筛选">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <div><strong>DuckLing</strong><span>Traffic console</span></div>
+      </div>
+
+      <nav class="site-nav" aria-label="选择站点">
+        <p class="rail-label">信号源</p>
+        <button class="site-button is-active" type="button" data-site="all"><span>全部站点</span><b>ALL</b></button>
+        <button class="site-button" type="button" data-site="home"><span>个人首页</span><b>WWW</b></button>
+        <button class="site-button" type="button" data-site="blog"><span>文章博客</span><b>BLOG</b></button>
+      </nav>
+
+      <div class="rail-foot">
+        <span class="system-light" id="systemLight" aria-hidden="true"></span>
+        <div><b id="systemState">正在连接</b><span>D1 / Asia Shanghai</span></div>
+      </div>
+    </aside>
+
+    <main id="main" class="workspace" aria-busy="true">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">Archive / page views</p>
+          <h1>流量信号档案</h1>
+          <p class="lede">查看两个网站与每篇文章的累计访问和每日变化。</p>
+        </div>
+        <div class="top-actions">
+          <label class="range-control">时间范围
+            <select id="rangeSelect">
+              <option value="7">最近 7 天</option>
+              <option value="30" selected>最近 30 天</option>
+              <option value="90">最近 90 天</option>
+              <option value="365">最近一年</option>
+            </select>
+          </label>
+          <button class="icon-button" id="refreshButton" type="button" aria-label="刷新数据" title="刷新数据">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.34 5.66M20 5v6h-6"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="notice" id="notice" role="status" hidden></div>
+
+      <section class="metrics" aria-label="关键指标">
+        <article class="metric metric-primary">
+          <span>累计访问</span>
+          <strong data-metric="total">——</strong>
+          <small>All recorded page views</small>
+        </article>
+        <article class="metric">
+          <span>今日</span>
+          <strong data-metric="today">——</strong>
+          <small id="todayDelta">等待今日信号</small>
+        </article>
+        <article class="metric">
+          <span>昨日</span>
+          <strong data-metric="yesterday">——</strong>
+          <small>完整自然日 · GMT+8</small>
+        </article>
+        <article class="metric">
+          <span>活跃页面</span>
+          <strong data-metric="pages">——</strong>
+          <small>首页与文章路径</small>
+        </article>
+      </section>
+
+      <section class="signal-panel panel" aria-labelledby="trendTitle">
+        <div class="panel-head">
+          <div><p class="panel-kicker">Daily waveform</p><h2 id="trendTitle">每日访问趋势</h2></div>
+          <div class="signal-legend"><i></i><span id="trendLegend">最近 30 天</span></div>
+        </div>
+        <div class="chart-wrap" id="chartWrap" aria-label="每日访问量折线图">
+          <svg id="trendChart" viewBox="0 0 960 300" role="img" aria-labelledby="chartTitle chartDesc">
+            <title id="chartTitle">每日访问趋势</title>
+            <desc id="chartDesc">正在读取数据</desc>
+            <g class="grid-lines" id="gridLines"></g>
+            <path class="area-line" id="areaLine" d=""></path>
+            <path class="data-line" id="dataLine" d=""></path>
+            <g id="dataPoints"></g>
+          </svg>
+          <div class="chart-empty" id="chartEmpty" hidden>这个时间范围内还没有收到访问。</div>
+          <div class="chart-axis"><span id="axisStart">—</span><span id="axisPeak">峰值 —</span><span id="axisEnd">—</span></div>
+        </div>
+      </section>
+
+      <div class="content-grid">
+        <section class="panel ranking" aria-labelledby="rankingTitle">
+          <div class="panel-head">
+            <div><p class="panel-kicker">Strongest signals</p><h2 id="rankingTitle">高访问页面</h2></div>
+            <span class="quiet">TOP 08</span>
+          </div>
+          <ol class="ranking-list" id="rankingList" aria-live="polite"></ol>
+        </section>
+
+        <section class="panel migration" aria-labelledby="migrationTitle">
+          <div class="panel-head">
+            <div><p class="panel-kicker">Legacy bridge</p><h2 id="migrationTitle">旧数据迁移</h2></div>
+            <span class="bridge-icon" aria-hidden="true">KV → D1</span>
+          </div>
+          <p>将原 KV 中的首页和文章累计数字导入 D1。导入只会补齐更大的旧数字，可安全重复执行。</p>
+          <div class="migration-state" id="migrationState" aria-live="polite"><i></i><span>等待手动开始</span></div>
+          <button class="secondary-button" id="migrationButton" type="button">导入旧计数</button>
+        </section>
+      </div>
+
+      <section class="panel page-records" aria-labelledby="recordsTitle">
+        <div class="records-head">
+          <div><p class="panel-kicker">Page registry</p><h2 id="recordsTitle">全部页面</h2></div>
+          <div class="records-actions">
+            <label class="search-box">
+              <span class="sr-only">搜索页面</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg>
+              <input id="searchInput" name="page-search" type="search" placeholder="搜索标题或路径…" autocomplete="off">
+            </label>
+            <a class="secondary-button" id="exportButton" href="/api/admin/export.csv">导出 CSV</a>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>页面</th><th>站点</th><th class="numeric">累计访问</th><th>最后更新</th></tr></thead>
+            <tbody id="pageRows"></tbody>
+          </table>
+          <div class="table-empty" id="tableEmpty" hidden>没有符合条件的页面。</div>
+        </div>
+      </section>
+
+      <footer class="footer">
+        <span id="identity">Access identity / —</span>
+        <span id="lastUpdated">Last sync / —</span>
+      </footer>
+    </main>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
