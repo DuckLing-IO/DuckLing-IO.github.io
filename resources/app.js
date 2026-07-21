@@ -24,7 +24,7 @@ function projectCard(project, index) {
   const repoUrl = `https://github.com/${encodeURIComponent(projectConfig.owner)}/${encodeURIComponent(project.repo)}`;
   const updated = formatDate(project.updatedAt);
   return `
-    <article class="project-card${project.featured ? ' is-featured' : ''}" data-repo="${escapeHtml(project.repo)}">
+    <article class="project-card" data-repo="${escapeHtml(project.repo)}">
       <div class="card-index mono">${String(index + 1).padStart(2, '0')}</div>
       <div class="card-copy">
         <p class="project-type mono">${escapeHtml(project.category || 'Repository')}</p>

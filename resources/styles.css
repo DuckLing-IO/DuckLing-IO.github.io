@@ -259,8 +259,13 @@ h1 {
 .project-card {
   position: relative;
   display: grid;
-  min-height: 390px;
-  padding: 26px;
+  grid-template-rows: auto 1fr auto;
+  grid-template-areas:
+    "index"
+    "copy"
+    "meta";
+  height: 270px;
+  padding: 24px;
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -311,76 +316,51 @@ h1 {
   opacity: 1;
 }
 
-.project-card.is-featured {
-  grid-column: 1 / -1;
-  min-height: 355px;
-  grid-template-columns: minmax(0, 1fr) minmax(260px, 0.48fr);
-  grid-template-rows: auto 1fr;
-  grid-template-areas:
-    "index index"
-    "copy meta";
-  column-gap: 48px;
-}
-
-.project-card.is-featured .card-index {
-  grid-area: index;
-}
-
-.project-card.is-featured .card-copy {
-  grid-area: copy;
-  align-self: end;
-}
-
 .card-index {
+  grid-area: index;
   align-self: start;
   color: var(--quiet);
   font-size: 11px;
   line-height: 1;
 }
 
-.project-card:not(.is-featured) .card-copy {
+.card-copy {
+  grid-area: copy;
   align-self: end;
-  margin-top: 70px;
+  min-width: 0;
 }
 
 .project-card h3 {
-  margin: 12px 0 18px;
-  font-size: clamp(30px, 4.2vw, 54px);
+  margin: 10px 0 14px;
+  font-size: clamp(27px, 3vw, 40px);
   font-weight: 570;
   line-height: 0.98;
   letter-spacing: -0.055em;
   overflow-wrap: anywhere;
 }
 
-.project-card:not(.is-featured) h3 {
-  font-size: clamp(27px, 3.2vw, 42px);
-}
-
 .project-description {
+  display: -webkit-box;
   max-width: 650px;
   margin: 0;
+  overflow: hidden;
   color: var(--muted);
   font-size: 14px;
-  line-height: 1.75;
+  line-height: 1.65;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
 }
 
 .project-meta {
+  grid-area: meta;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   align-self: end;
   gap: 10px 18px;
-  margin-top: 34px;
+  margin: 20px 0 34px;
   color: var(--quiet);
   font-size: 10px;
-}
-
-.project-card.is-featured .project-meta {
-  grid-area: meta;
-  align-self: end;
-  justify-content: flex-end;
-  margin: 0 0 48px;
-  text-align: right;
 }
 
 .project-meta span {
@@ -521,30 +501,25 @@ h1 {
     grid-template-columns: 1fr;
   }
 
-  .project-card,
-  .project-card.is-featured {
-    grid-column: auto;
+  .project-card {
     grid-template-columns: 1fr;
     grid-template-rows: auto 1fr auto;
     grid-template-areas:
       "index"
       "copy"
       "meta";
-    min-height: 375px;
+    height: 310px;
     padding: 23px;
   }
 
-  .project-card.is-featured .card-copy,
-  .project-card:not(.is-featured) .card-copy {
+  .card-copy {
     align-self: end;
-    margin-top: 72px;
   }
 
-  .project-card.is-featured .project-meta,
   .project-meta {
     align-self: end;
     justify-content: flex-start;
-    margin: 30px 0 42px;
+    margin: 22px 0 38px;
     text-align: left;
   }
 
@@ -561,8 +536,7 @@ h1 {
     flex-direction: column;
   }
 
-  .project-card h3,
-  .project-card:not(.is-featured) h3 {
+  .project-card h3 {
     font-size: clamp(27px, 10vw, 38px);
   }
 

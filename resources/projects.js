@@ -5,7 +5,6 @@ export const projectConfig = {
   selected: [
     {
       repo: 'ContestPulse',
-      featured: true,
       category: 'Android / Competition',
       description: '面向算法竞赛用户的本地优先 Android 赛程聚合与提醒工具。',
       language: 'Kotlin',
