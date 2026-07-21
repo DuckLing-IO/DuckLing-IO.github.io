@@ -6,12 +6,10 @@ routes = [
   { pattern = "views.duckee.top", custom_domain = true }
 ]
 
-# Replace the placeholder D1 ID after running:
-# npx wrangler d1 create duckling-traffic
 [[d1_databases]]
 binding = "DB"
 database_name = "duckling-traffic"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "295bfbb3-2baa-40a9-90a9-af7bd5cd28b6"
 migrations_dir = "migrations"
 
 # Read-only fallback used while importing the existing counters.
@@ -27,7 +25,7 @@ run_worker_first = true
 
 [vars]
 ALLOWED_ORIGINS = "https://www.duckee.top,https://blog.duckee.top"
-ADMIN_EMAILS = "REPLACE_WITH_YOUR_EMAIL"
-ACCESS_TEAM_DOMAIN = "REPLACE_WITH_YOUR_TEAM.cloudflareaccess.com"
-ACCESS_AUD = "REPLACE_WITH_ACCESS_APPLICATION_AUD"
+ADMIN_EMAILS = "2275628883@qq.com"
+ACCESS_TEAM_DOMAIN = "duckee.cloudflareaccess.com"
+ACCESS_AUD = "91b9e98b4c5b5326d4ccbf9698f7166d2b7a3a93ada64a13f7f5308a3015286b"
 TIME_ZONE = "Asia/Shanghai"
