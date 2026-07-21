@@ -530,15 +530,6 @@
       border-bottom: 1px solid var(--line);
     }
 
-    .telemetry-copy p:last-child {
-      max-width: 320px;
-      margin: 13px 0 0;
-      color: var(--quiet);
-      font-size: .78rem;
-      line-height: 1.65;
-      text-wrap: pretty;
-    }
-
     .telemetry-readout {
       position: relative;
       isolation: isolate;
@@ -715,7 +706,6 @@
       .action-grid { grid-template-columns: 1fr; }
       .activity-stack { margin-top: 68px; }
       .telemetry { grid-template-columns: 1fr; gap: 28px; }
-      .telemetry-copy p:last-child { max-width: 100%; }
     }
 
     @media (max-width: 560px) {
@@ -808,13 +798,12 @@
     </section>
 
     <div class="activity-stack">
-      <section class="contribution-wall" aria-labelledby="contribution-title">
+      <section class="contribution-wall" aria-label="年度 GitHub 贡献记录">
         <header class="wall-head">
           <div class="identity">
             <svg class="github-mark" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 .7A11.5 11.5 0 0 0 8.36 23.1c.58.1.79-.25.79-.56v-2.23c-3.22.7-3.9-1.37-3.9-1.37-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.17.08 1.78 1.2 1.78 1.2 1.04 1.78 2.72 1.27 3.38.97.1-.75.4-1.27.74-1.56-2.57-.3-5.27-1.29-5.27-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.16 1.18a10.95 10.95 0 0 1 5.76 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.42-2.7 5.39-5.28 5.68.42.36.78 1.07.78 2.15v3.26c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .7Z"/></svg>
             <div>
               <p class="eyebrow"><span id="yearLabel">2026</span> · <span translate="no">@DuckLing-IO</span></p>
-              <h2 id="contribution-title">这一年，代码留下的水纹。</h2>
             </div>
           </div>
           <div class="year-summary" aria-live="polite">
@@ -846,7 +835,6 @@
         <div class="telemetry-copy">
           <p class="section-kicker" translate="no">Site telemetry / public</p>
           <h2 id="telemetry-title">访问信号</h2>
-          <p>记录首页被打开的累计次数。它是公开页面访问量，不代表去重后的真实人数。</p>
         </div>
 
         <div class="telemetry-readout">
@@ -1046,18 +1034,17 @@
         const isLocalPreview = ['', 'localhost', '127.0.0.1'].includes(window.location.hostname);
 
         try {
-          const requestUrl = isLocalPreview
-            ? `${COUNTER_API}?site=home&path=${encodeURIComponent('/')}`
-            : COUNTER_API;
-          const response = await fetch(requestUrl, {
-            method: isLocalPreview ? 'GET' : 'POST',
-            headers: { Accept: 'application/json', ...(isLocalPreview ? {} : { 'Content-Type': 'application/json' }) },
-            body: isLocalPreview ? undefined : JSON.stringify({ site: 'home', path: '/', title: 'DuckLing 首页' }),
-          });
-          if (!response.ok) throw new Error(`HTTP ${response.status}`);
-          const payload = await response.json();
-          const count = Number(payload.views ?? payload.count ?? payload.value);
-          if (!Number.isFinite(count)) throw new Error('Invalid counter response');
+          let count;
+          if (isLocalPreview) {
+            count = await requestCounter('GET');
+          } else {
+            try {
+              count = await requestCounter('POST');
+            } catch (writeError) {
+              console.info('Counter write unavailable; falling back to read-only mode.', writeError);
+              count = await requestCounter('GET');
+            }
+          }
           animateCounter(Math.max(0, count));
         } catch (error) {
           output.textContent = 'OFFLINE';
@@ -1065,6 +1052,30 @@
           output.setAttribute('aria-label', '访问计数暂时不可用');
           announcement.textContent = '访问计数暂时不可用';
           console.info('View counter unavailable.', error);
+        }
+
+        async function requestCounter(method) {
+          const isWrite = method === 'POST';
+          const requestUrl = isWrite
+            ? COUNTER_API
+            : `${COUNTER_API}?site=home&path=${encodeURIComponent('/')}`;
+          const response = await fetch(requestUrl, {
+            method,
+            cache: 'no-store',
+            keepalive: isWrite,
+            headers: { Accept: 'application/json', ...(isWrite ? { 'Content-Type': 'application/json' } : {}) },
+            body: isWrite ? JSON.stringify({
+              site: 'home',
+              path: '/',
+              title: 'DuckLing 首页',
+              referrer: document.referrer,
+            }) : undefined,
+          });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const payload = await response.json();
+          const count = Number(payload.views ?? payload.count ?? payload.value);
+          if (!Number.isFinite(count)) throw new Error('Invalid counter response');
+          return count;
         }
 
         function animateCounter(target) {
