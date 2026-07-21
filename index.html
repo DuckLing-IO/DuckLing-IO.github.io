@@ -397,7 +397,31 @@
       background: #30343c;
     }
 
-    .chart { width: max-content; min-width: 100%; }
+    .chart {
+      position: relative;
+      width: max-content;
+      min-width: 100%;
+    }
+
+    .chart::after {
+      position: absolute;
+      top: 19px;
+      bottom: 7px;
+      left: 37px;
+      z-index: 3;
+      width: 160px;
+      content: "";
+      pointer-events: none;
+      opacity: 0;
+      background: linear-gradient(90deg, transparent, rgba(240,246,252,.08), rgba(240,246,252,.22), rgba(240,246,252,.08), transparent);
+      transform: translateX(-220px);
+      transition: opacity .16s ease;
+    }
+
+    .chart[data-loading="true"]::after {
+      opacity: .72;
+      animation: contribution-scan 2.8s ease-in-out infinite;
+    }
 
     .month-row {
       display: grid;
@@ -681,6 +705,7 @@
 
     @keyframes blink { 0%, 48% { opacity: 1; } 49%, 100% { opacity: 0; } }
     @keyframes scan { 0%, 18% { transform: translateX(-120%); } 72%, 100% { transform: translateX(350%); } }
+    @keyframes contribution-scan { 0%, 12% { transform: translateX(-220px); } 78%, 100% { transform: translateX(960px); } }
 
     @media (max-width: 800px) {
       .site-shell { padding: 56px 24px 30px; }
@@ -891,6 +916,7 @@
         gridEnd.setDate(gridEnd.getDate() + (6 - gridEnd.getDay()));
 
         const heatmap = document.querySelector('#heatmap');
+        const chart = heatmap.closest('.chart');
         const monthRow = document.querySelector('#monthRow');
         const tooltip = document.querySelector('#tooltip');
         const totalCount = document.querySelector('#totalCount');
@@ -942,6 +968,7 @@
           const existingCells = Array.from(heatmap.children);
           const reuseCells = existingCells.length > 0;
           heatmap.dataset.loading = String(isLoading);
+          chart.dataset.loading = String(isLoading);
           let cursor = new Date(gridStart);
           let index = 0;
 
