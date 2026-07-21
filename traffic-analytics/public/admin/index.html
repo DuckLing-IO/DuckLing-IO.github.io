@@ -26,6 +26,15 @@
         <button class="site-button" type="button" data-site="blog"><span>文章博客</span><b>BLOG</b></button>
       </nav>
 
+      <section class="rail-module" aria-labelledby="eventModuleTitle">
+        <p class="rail-label" id="eventModuleTitle">访问流</p>
+        <button class="event-stream-button" id="openEventDrawer" type="button" aria-controls="eventDrawer" aria-expanded="false">
+          <span class="event-stream-signal" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span><strong>访问明细</strong><small>IP · 页面 · 位置</small></span>
+          <b id="eventCount">NEW</b>
+        </button>
+      </section>
+
       <div class="rail-foot">
         <span class="system-light" id="systemLight" aria-hidden="true"></span>
         <div><b id="systemState">正在连接</b><span>D1 / Asia Shanghai</span></div>
@@ -68,6 +77,11 @@
           <small id="todayDelta">等待今日信号</small>
         </article>
         <article class="metric">
+          <span>今日匿名访客</span>
+          <strong data-metric="visitors">——</strong>
+          <small>同一访客当天只计一次</small>
+        </article>
+        <article class="metric">
           <span>昨日</span>
           <strong data-metric="yesterday">——</strong>
           <small>完整自然日 · GMT+8</small>
@@ -96,6 +110,50 @@
           <div class="chart-empty" id="chartEmpty" hidden>这个时间范围内还没有收到访问。</div>
           <div class="chart-axis"><span id="axisStart">—</span><span id="axisPeak">峰值 —</span><span id="axisEnd">—</span></div>
         </div>
+      </section>
+
+      <section class="audience-panel panel" aria-labelledby="audienceTitle">
+        <div class="panel-head audience-head">
+          <div>
+            <p class="panel-kicker">Audience spectrum</p>
+            <h2 id="audienceTitle">匿名访客画像</h2>
+          </div>
+          <span class="privacy-badge"><i aria-hidden="true"></i>RAW LOG / 30D</span>
+        </div>
+
+        <div class="audience-overview">
+          <div class="audience-readout">
+            <span>所选区间访客日</span>
+            <strong id="visitorDays">——</strong>
+            <small id="audienceCoverage">等待新采集信号</small>
+          </div>
+          <div class="audience-trace" id="audienceTrace" aria-label="匿名访客每日变化"></div>
+        </div>
+
+        <div class="spectrum-grid">
+          <section class="spectrum-group" aria-labelledby="countryTitle">
+            <h3 id="countryTitle">国家 / 地区</h3>
+            <div class="spectrum-list" data-breakdown="countries"></div>
+          </section>
+          <section class="spectrum-group" aria-labelledby="deviceTitle">
+            <h3 id="deviceTitle">设备</h3>
+            <div class="spectrum-list" data-breakdown="devices"></div>
+          </section>
+          <section class="spectrum-group" aria-labelledby="browserTitle">
+            <h3 id="browserTitle">浏览器</h3>
+            <div class="spectrum-list" data-breakdown="browsers"></div>
+          </section>
+          <section class="spectrum-group" aria-labelledby="osTitle">
+            <h3 id="osTitle">操作系统</h3>
+            <div class="spectrum-list" data-breakdown="operatingSystems"></div>
+          </section>
+          <section class="spectrum-group" aria-labelledby="referrerTitle">
+            <h3 id="referrerTitle">来源</h3>
+            <div class="spectrum-list" data-breakdown="referrers"></div>
+          </section>
+        </div>
+
+        <p class="privacy-note" id="privacyNote">匿名趋势保留 90 天；原始访问明细仅在受保护后台显示，并于 30 天后自动删除。</p>
       </section>
 
       <div class="content-grid">
@@ -144,6 +202,41 @@
         <span id="lastUpdated">Last sync / —</span>
       </footer>
     </main>
+
+    <div class="drawer-backdrop" id="drawerBackdrop" data-open="false" aria-hidden="true"></div>
+    <aside class="event-drawer" id="eventDrawer" role="dialog" aria-modal="true" aria-labelledby="eventDrawerTitle" aria-hidden="true" data-open="false">
+      <header class="event-drawer-head">
+        <div>
+          <p class="panel-kicker">Live access stream</p>
+          <h2 id="eventDrawerTitle">访问明细</h2>
+        </div>
+        <button class="drawer-close" id="closeEventDrawer" type="button" aria-label="关闭访问明细">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </header>
+
+      <div class="event-tools">
+        <label class="event-search">
+          <span class="sr-only">筛选访问 IP、页面或地区</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg>
+          <input id="eventSearch" name="event-search" type="search" placeholder="筛选 IP、页面或地区…" autocomplete="off">
+        </label>
+        <button class="event-refresh" id="eventRefresh" type="button" aria-label="刷新访问明细">刷新</button>
+      </div>
+
+      <div class="event-summary">
+        <span><i aria-hidden="true"></i>仅后台可见</span>
+        <span id="eventRetention">原始明细保留 30 天</span>
+      </div>
+
+      <div class="event-list" id="eventList" aria-live="polite"></div>
+      <div class="event-empty" id="eventEmpty" hidden>尚未收到符合条件的访问记录。</div>
+      <button class="event-more" id="eventMore" type="button" hidden>加载更早记录</button>
+
+      <footer class="event-drawer-foot">
+        <p>记录访问 IP、页面、时间及 Cloudflare 提供的近似地区信息；不保存完整 User-Agent，明细会自动过期。</p>
+      </footer>
+    </aside>
   </div>
 
   <script type="module" src="./app.js"></script>

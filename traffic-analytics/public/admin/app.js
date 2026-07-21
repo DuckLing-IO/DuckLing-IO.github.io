@@ -7,6 +7,12 @@ const state = {
   days: initialDays,
   query: initialParams.get('q')?.slice(0, 80) || '',
   summary: null,
+  audience: null,
+  events: [],
+  eventCursor: null,
+  eventQuery: '',
+  eventsLoaded: false,
+  eventOpen: false,
 };
 
 const elements = {
@@ -26,6 +32,21 @@ const elements = {
   export: document.querySelector('#exportButton'),
   migrationButton: document.querySelector('#migrationButton'),
   migrationState: document.querySelector('#migrationState'),
+  visitorDays: document.querySelector('#visitorDays'),
+  audienceCoverage: document.querySelector('#audienceCoverage'),
+  audienceTrace: document.querySelector('#audienceTrace'),
+  privacyNote: document.querySelector('#privacyNote'),
+  openEventDrawer: document.querySelector('#openEventDrawer'),
+  closeEventDrawer: document.querySelector('#closeEventDrawer'),
+  eventDrawer: document.querySelector('#eventDrawer'),
+  drawerBackdrop: document.querySelector('#drawerBackdrop'),
+  eventSearch: document.querySelector('#eventSearch'),
+  eventRefresh: document.querySelector('#eventRefresh'),
+  eventList: document.querySelector('#eventList'),
+  eventEmpty: document.querySelector('#eventEmpty'),
+  eventMore: document.querySelector('#eventMore'),
+  eventCount: document.querySelector('#eventCount'),
+  eventRetention: document.querySelector('#eventRetention'),
 };
 
 elements.range.value = String(state.days);
@@ -40,6 +61,7 @@ document.querySelectorAll('[data-site]').forEach((button) => {
     document.querySelectorAll('[data-site]').forEach((item) => item.classList.toggle('is-active', item === button));
     syncUrl();
     refreshAll();
+    if (state.eventOpen) loadEvents({ reset: true });
   });
 });
 
@@ -56,6 +78,18 @@ elements.search.addEventListener('input', debounce(() => {
   loadPages();
 }, 250));
 elements.migrationButton.addEventListener('click', migrateLegacy);
+elements.openEventDrawer.addEventListener('click', () => setEventDrawer(true));
+elements.closeEventDrawer.addEventListener('click', () => setEventDrawer(false));
+elements.drawerBackdrop.addEventListener('click', () => setEventDrawer(false));
+elements.eventRefresh.addEventListener('click', () => loadEvents({ reset: true }));
+elements.eventMore.addEventListener('click', () => loadEvents());
+elements.eventSearch.addEventListener('input', debounce(() => {
+  state.eventQuery = elements.eventSearch.value.trim().slice(0, 100);
+  loadEvents({ reset: true });
+}, 250));
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && state.eventOpen) setEventDrawer(false);
+});
 
 refreshAll();
 
@@ -64,7 +98,7 @@ async function refreshAll() {
   clearNotice();
   updateExportLink();
   try {
-    await Promise.all([loadSummary(), loadPages()]);
+    await Promise.all([loadSummary(), loadPages(), loadAudience()]);
     setSystemState('D1 已连接', 'live');
   } catch (error) {
     showNotice(error.message || '无法读取统计数据。');
@@ -72,6 +106,13 @@ async function refreshAll() {
   } finally {
     setLoading(false);
   }
+}
+
+async function loadAudience() {
+  const params = new URLSearchParams({ site: state.site, days: String(state.days) });
+  const data = await requestJson(`/api/admin/audience?${params}`);
+  state.audience = data;
+  renderAudience(data);
 }
 
 async function loadSummary() {
@@ -89,6 +130,108 @@ async function loadPages() {
   const params = new URLSearchParams({ site: state.site, q: state.query, limit: '50' });
   const data = await requestJson(`/api/admin/pages?${params}`);
   renderPageRows(data.pages || []);
+}
+
+function setEventDrawer(open) {
+  state.eventOpen = open;
+  elements.eventDrawer.dataset.open = String(open);
+  elements.eventDrawer.setAttribute('aria-hidden', String(!open));
+  elements.drawerBackdrop.dataset.open = String(open);
+  elements.openEventDrawer.setAttribute('aria-expanded', String(open));
+  document.body.classList.toggle('drawer-open', open);
+  document.querySelector('#main').inert = open;
+  document.querySelector('.rail').inert = open;
+
+  if (open) {
+    if (!state.eventsLoaded) loadEvents({ reset: true });
+    window.setTimeout(() => {
+      if (window.matchMedia('(min-width: 721px)').matches) elements.eventSearch.focus();
+      else elements.closeEventDrawer.focus();
+    }, 180);
+  } else {
+    elements.openEventDrawer.focus();
+  }
+}
+
+async function loadEvents({ reset = false } = {}) {
+  if (reset) {
+    state.eventCursor = null;
+    state.events = [];
+  }
+
+  elements.eventDrawer.classList.add('is-loading');
+  elements.eventRefresh.disabled = true;
+  elements.eventMore.disabled = true;
+  if (reset) {
+    elements.eventList.innerHTML = '<div class="event-loading"><i></i><span>正在接收访问信号…</span></div>';
+    elements.eventEmpty.hidden = true;
+  }
+
+  const params = new URLSearchParams({ site: state.site, limit: '40' });
+  if (state.eventQuery) params.set('q', state.eventQuery);
+  if (!reset && state.eventCursor) params.set('before', String(state.eventCursor));
+
+  try {
+    const data = await requestJson(`/api/admin/events?${params}`);
+    state.events = reset ? (data.events || []) : [...state.events, ...(data.events || [])];
+    state.eventCursor = data.nextCursor || null;
+    state.eventsLoaded = true;
+    renderEvents(state.events);
+    elements.eventCount.textContent = state.events.length ? formatNumber(state.events.length) : '0';
+    elements.eventRetention.textContent = `原始明细保留 ${data.retentionDays || 30} 天`;
+    elements.eventMore.hidden = !state.eventCursor;
+  } catch (error) {
+    if (reset) elements.eventList.innerHTML = '';
+    elements.eventEmpty.textContent = error.message || '无法读取访问明细。';
+    elements.eventEmpty.hidden = false;
+  } finally {
+    elements.eventDrawer.classList.remove('is-loading');
+    elements.eventRefresh.disabled = false;
+    elements.eventMore.disabled = false;
+  }
+}
+
+function renderEvents(events) {
+  elements.eventEmpty.textContent = state.eventQuery ? '没有符合筛选条件的访问记录。' : '尚未收到访问记录。';
+  elements.eventEmpty.hidden = events.length > 0;
+  elements.eventList.innerHTML = events.map((event) => {
+    const location = [event.city, event.region, audienceLabel('countries', event.country)]
+      .filter(Boolean)
+      .filter((value, index, values) => values.indexOf(value) === index)
+      .join(' · ');
+    const network = [event.asn ? `AS${event.asn}` : '', event.as_organization, event.colo ? `CF ${event.colo}` : '']
+      .filter(Boolean)
+      .join(' · ');
+    const environment = [audienceLabel('devices', event.device), event.browser, event.os]
+      .filter((value) => value && value !== 'unknown')
+      .join(' · ');
+    const source = event.referrer_domain === 'direct'
+      ? '直接访问'
+      : event.referrer_domain === 'internal' ? '站内跳转' : event.referrer_domain;
+
+    return `
+      <article class="event-item">
+        <div class="event-item-head">
+          <span class="event-site">${event.site === 'home' ? 'WWW' : 'BLOG'}</span>
+          <time datetime="${escapeHtml(event.visited_at)}">${escapeHtml(formatEventTime(event.visited_at))}</time>
+        </div>
+        <div class="event-address">
+          <span>IP</span><code>${escapeHtml(event.ip_address)}</code>
+        </div>
+        <div class="event-page">
+          <strong>${escapeHtml(event.title || event.path)}</strong>
+          <span>${escapeHtml(event.path)}</span>
+        </div>
+        <dl class="event-facts">
+          <div><dt>位置</dt><dd>${escapeHtml(location || '未知地区')}</dd></div>
+          <div><dt>环境</dt><dd>${escapeHtml(environment || '未知设备')}</dd></div>
+          <div><dt>网络</dt><dd>${escapeHtml(network || '未知网络')}</dd></div>
+          <div><dt>来源</dt><dd>${escapeHtml(source || '直接访问')}</dd></div>
+          ${event.timezone || event.postal_code ? `<div><dt>区域</dt><dd>${escapeHtml([event.timezone, event.postal_code].filter(Boolean).join(' · '))}</dd></div>` : ''}
+        </dl>
+      </article>
+    `;
+  }).join('');
 }
 
 function renderMetrics(metrics) {
@@ -181,6 +324,64 @@ function renderPageRows(pages) {
       <td>${formatDateTime(page.updated_at)}</td>
     </tr>
   `).join('');
+}
+
+function renderAudience(data) {
+  const metrics = data.metrics || {};
+  const visitorMetric = document.querySelector('[data-metric="visitors"]');
+  visitorMetric.textContent = formatNumber(metrics.todayVisitors);
+  elements.visitorDays.textContent = formatNumber(metrics.visitorDays);
+  elements.audienceCoverage.textContent = `${formatNumber(metrics.trackedViews)} 次访问已归类 · 覆盖率 ${formatNumber(metrics.coverage)}%`;
+  elements.privacyNote.textContent = `匿名趋势保留 ${data.privacy?.retentionDays || 90} 天；原始访问明细仅在受保护后台显示，并于 ${data.privacy?.rawEventRetentionDays || 30} 天后自动删除。完整 User-Agent 不会写入数据库。`;
+
+  renderAudienceTrace(data.trend || []);
+  for (const [name, rows] of Object.entries(data.breakdowns || {})) {
+    renderSpectrum(name, rows || []);
+  }
+}
+
+function renderAudienceTrace(trend) {
+  const max = Math.max(1, ...trend.map((item) => Number(item.visitors || 0)));
+  const active = trend.filter((item) => Number(item.visitors || 0) > 0).length;
+  elements.audienceTrace.innerHTML = trend.map((item) => {
+    const visitors = Number(item.visitors || 0);
+    const height = Math.max(visitors ? 12 : 3, Math.round((visitors / max) * 100));
+    return `<i style="--level:${height}%" title="${escapeHtml(formatDay(item.day))} · ${formatNumber(visitors)} 位匿名访客"></i>`;
+  }).join('');
+  elements.audienceTrace.dataset.empty = String(active === 0);
+}
+
+function renderSpectrum(name, rows) {
+  const target = document.querySelector(`[data-breakdown="${name}"]`);
+  if (!target) return;
+  if (!rows.length) {
+    target.innerHTML = '<p class="spectrum-empty">等待新访问</p>';
+    return;
+  }
+
+  const max = Math.max(1, ...rows.map((row) => Number(row.views || 0)));
+  target.innerHTML = rows.slice(0, 5).map((row) => {
+    const width = Math.max(4, Math.round((Number(row.views || 0) / max) * 100));
+    return `
+      <div class="spectrum-row">
+        <div class="spectrum-copy"><span>${escapeHtml(audienceLabel(name, row.label))}</span><b>${formatNumber(row.visitors)}</b></div>
+        <div class="spectrum-track"><i style="width:${width}%"></i></div>
+      </div>
+    `;
+  }).join('');
+}
+
+function audienceLabel(dimension, value) {
+  const label = String(value || 'unknown');
+  if (dimension === 'countries') {
+    if (label === 'XX') return '未知地区';
+    try { return new Intl.DisplayNames(['zh-CN'], { type: 'region' }).of(label) || label; } catch { return label; }
+  }
+  const labels = {
+    mobile: '手机', tablet: '平板', desktop: '电脑', unknown: '未知',
+    direct: '直接访问', internal: '站内跳转', Other: '其他',
+  };
+  return labels[label] || label;
 }
 
 async function migrateLegacy() {
@@ -284,6 +485,19 @@ function formatDateTime(value) {
   if (!value) return '—';
   const normalized = value.includes('T') ? value : `${value.replace(' ', 'T')}Z`;
   return new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(normalized));
+}
+
+function formatEventTime(value) {
+  if (!value) return '时间未知';
+  return new Intl.DateTimeFormat('zh-CN', {
+    timeZone: 'Asia/Shanghai',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).format(new Date(value));
 }
 
 function escapeHtml(value) {

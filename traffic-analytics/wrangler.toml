@@ -6,6 +6,9 @@ routes = [
   { pattern = "views.duckee.top", custom_domain = true }
 ]
 
+[triggers]
+crons = ["17 18 * * *"]
+
 [[d1_databases]]
 binding = "DB"
 database_name = "duckling-traffic"
@@ -29,3 +32,5 @@ ADMIN_EMAILS = "2275628883@qq.com"
 ACCESS_TEAM_DOMAIN = "duckee.cloudflareaccess.com"
 ACCESS_AUD = "91b9e98b4c5b5326d4ccbf9698f7166d2b7a3a93ada64a13f7f5308a3015286b"
 TIME_ZONE = "Asia/Shanghai"
+AUDIENCE_RETENTION_DAYS = "90"
+RAW_EVENT_RETENTION_DAYS = "30"

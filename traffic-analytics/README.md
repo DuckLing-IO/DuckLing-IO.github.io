@@ -8,6 +8,8 @@
 - 按 Asia/Shanghai 自然日保存每日访问量。
 - 兼容旧 KV 计数，并支持后台一键导入。
 - `/admin/` 管理后台：总览、趋势、文章排行、搜索、站点筛选、CSV 导出。
+- 受保护的“访问流”侧栏：按时间查看 IP、页面、近似地区、网络与设备分类，并支持筛选和分页。
+- 原始访问明细 30 天自动删除，匿名访客汇总保留 90 天；不保存完整 User-Agent、精确经纬度和完整来源地址。
 - Cloudflare Access JWT 签名校验与管理员邮箱白名单。
 - 公开 API 来源白名单。
 
@@ -61,10 +63,18 @@ GET /api/v1/views?site=blog&path=/post/example.html
 
    Allow 策略只填写你的登录邮箱。将 Access 的 Team domain、Application AUD 和邮箱分别填入 `ACCESS_TEAM_DOMAIN`、`ACCESS_AUD`、`ADMIN_EMAILS`。
 
+   原始访问明细只通过 `/api/admin/events` 返回，因此必须确保该路径包含在 `views.duckee.top/api/admin/*` 的保护范围内。
+
 4. 应用远程数据库迁移：
 
    ```powershell
    npm run db:migrate:remote
+   ```
+
+   再生成一个随机密钥用于每日匿名访客标识，并写入 Worker secret：
+
+   ```powershell
+   npx wrangler secret put VISITOR_HASH_KEY
    ```
 
 5. 先部署 Worker：
@@ -79,16 +89,13 @@ GET /api/v1/views?site=blog&path=/post/example.html
 
 7. 确认后台数字正确后，再发布 `DuckLing-Blog/index.html` 与 `blogweb/view-counter.js`。
 
-## Cloudflare Web Analytics
+## 数据范围与保留期限
 
-D1 负责永久累计与自建后台；Web Analytics 负责来源、设备、国家、访客和机器人过滤。
-
-分别在 Cloudflare Dashboard → Web Analytics 中添加：
-
-- `www.duckee.top`
-- `blog.duckee.top`
-
-如果域名经过 Cloudflare 代理，可以开启自动注入；如果没有代理，将 Manage site 给出的 beacon 脚本放在页面 `</body>` 之前。每个站点的 token 由 Cloudflare 创建，不能在代码中预先填写。
+- `access_events` 保存每次访问的 IP、页面、UTC 时间，以及 Cloudflare 提供的近似地区、ASN、网络组织和边缘节点；默认保留 30 天。
+- `audience_visitors` 只保存按日轮换的 HMAC 标识与汇总维度；默认保留 90 天。
+- `page_totals` 与 `page_daily` 用于累计和趋势，不包含 IP。
+- 定时任务每天清理过期的原始明细和匿名访客记录。公开页面不能读取这些明细，`/admin/*` 与 `/api/admin/*` 必须由 Cloudflare Access 保护。
+- 静态站点需提供清晰的访客数据说明；当前入口为 `https://www.duckee.top/privacy.html`。
 
 ## 本地检查
 
