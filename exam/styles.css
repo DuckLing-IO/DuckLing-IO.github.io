@@ -1473,8 +1473,65 @@ input:focus-visible {
   padding: 0 2px;
 }
 
+.install-site-link-wrap {
+  margin: 10px 0 14px;
+  display: flex;
+  justify-content: center;
+}
+
+.install-site-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 13px;
+  border-radius: 12px;
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent-deep);
+  background: linear-gradient(
+    148deg,
+    rgba(255, 255, 255, 0.88) 0%,
+    rgba(235, 244, 255, 0.68) 100%
+  );
+  border: 1px solid rgba(0, 122, 255, 0.22);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.96),
+    0 4px 12px -6px rgba(0, 122, 255, 0.24);
+  transition:
+    transform 0.16s var(--ease-ios),
+    background 0.18s ease,
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+.install-site-link:hover {
+  background: linear-gradient(
+    148deg,
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(224, 239, 255, 0.86) 100%
+  );
+  border-color: rgba(0, 122, 255, 0.36);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 1),
+    0 6px 14px -6px rgba(0, 122, 255, 0.3);
+}
+
+.install-site-link:active {
+  transform: scale(0.95);
+}
+
+.install-site-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .install-modal-sub {
-  margin: 6px 0 22px;
+  margin: 0 0 18px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(15, 23, 42, 0.06);
   font-size: 15px;
   font-weight: 500;
   color: var(--ink);
