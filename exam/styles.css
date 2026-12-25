@@ -1,0 +1,1452 @@
+/* =========================================================
+   软件工程复习 — iOS 26 Liquid Glass 设计系统（60/120fps 顺滑优化版）
+   ========================================================= */
+:root {
+  --ink: #0F172A;
+  --ink-secondary: #334155;
+  --ink-muted: #64748B;
+
+  --accent: #007AFF;
+  --accent-deep: #005FCC;
+  --accent-tint: rgba(0, 122, 255, 0.13);
+
+  --correct: #16A34A;
+  --correct-ring: rgba(22, 163, 74, 0.22);
+
+  --wrong: #DC2626;
+  --wrong-ring: rgba(220, 38, 38, 0.22);
+
+  /* 液态玻璃核心 Token */
+  --glass-bg: linear-gradient(
+    148deg,
+    rgba(255, 255, 255, 0.84) 0%,
+    rgba(255, 255, 255, 0.54) 52%,
+    rgba(255, 255, 255, 0.72) 100%
+  );
+  --glass-bg-hover: linear-gradient(
+    148deg,
+    rgba(255, 255, 255, 0.94) 0%,
+    rgba(255, 255, 255, 0.68) 52%,
+    rgba(255, 255, 255, 0.84) 100%
+  );
+  --glass-bg-strong: linear-gradient(
+    150deg,
+    rgba(255, 255, 255, 0.92) 0%,
+    rgba(255, 255, 255, 0.7) 55%,
+    rgba(255, 255, 255, 0.86) 100%
+  );
+  --glass-border: rgba(255, 255, 255, 0.84);
+  --glass-shadow:
+    inset 0 1.5px 1.5px rgba(255, 255, 255, 0.95),
+    inset 0 -1px 2px rgba(15, 23, 42, 0.04),
+    0 10px 26px -10px rgba(15, 23, 42, 0.13),
+    0 2px 8px -2px rgba(15, 23, 42, 0.05);
+  --glass-shadow-press:
+    inset 0 1px 2px rgba(255, 255, 255, 0.85),
+    inset 0 2px 6px rgba(15, 23, 42, 0.06),
+    0 4px 12px -4px rgba(15, 23, 42, 0.12);
+
+  --radius-sm: 12px;
+  --radius-md: 18px;
+  --radius-lg: 24px;
+  --radius-pill: 999px;
+  --max-w: 720px;
+
+  --ease-ios: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-liquid: cubic-bezier(0.22, 1.12, 0.36, 1);
+
+  --z-header: 30;
+  --z-footer: 25;
+  --z-float: 35;
+
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html {
+  scroll-behavior: smooth;
+  font-size: 16px;
+  background-color: #EDF2FA;
+  overflow-x: clip;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  font-family: var(--font-sans);
+  color: var(--ink);
+  background-color: #EDF2FA;
+  line-height: 1.75;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow-x: clip;
+}
+
+.ambient-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(64% 52% at 14% 8%, rgba(191, 219, 254, 0.65) 0%, rgba(191, 219, 254, 0) 68%),
+    radial-gradient(58% 48% at 88% 16%, rgba(224, 231, 255, 0.72) 0%, rgba(224, 231, 255, 0) 66%),
+    radial-gradient(66% 58% at 80% 88%, rgba(186, 230, 253, 0.54) 0%, rgba(186, 230, 253, 0) 70%),
+    radial-gradient(54% 48% at 16% 84%, rgba(241, 245, 249, 0.92) 0%, rgba(241, 245, 249, 0) 72%),
+    linear-gradient(180deg, #EEF3FB 0%, #F4F7FC 48%, #EAF1FB 100%);
+}
+
+button {
+  font-family: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.is-hidden {
+  display: none !important;
+}
+
+.view {
+  overflow-x: clip;
+}
+
+/* =========================================================
+   丝滑页面 & 题目切换动效（仅使用 GPU 合成层）
+   ========================================================= */
+@keyframes pageEnterFromRight {
+  from {
+    opacity: 0;
+    transform: translate3d(20px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes pageEnterFromLeft {
+  from {
+    opacity: 0;
+    transform: translate3d(-20px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes pageEnterZoom {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes questionSlideNext {
+  from {
+    opacity: 0;
+    transform: translate3d(24px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes questionSlidePrev {
+  from {
+    opacity: 0;
+    transform: translate3d(-24px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* 液态焦点滑块纯形变脉冲（与外层 translate3d 完全解耦，0 冲突、0 卡顿） */
+@keyframes dropletSquish {
+  0% {
+    transform: scaleX(1) scaleY(1);
+  }
+  40% {
+    transform: scaleX(1.13) scaleY(0.92);
+  }
+  75% {
+    transform: scaleX(0.98) scaleY(1.02);
+  }
+  100% {
+    transform: scaleX(1) scaleY(1);
+  }
+}
+
+.anim-enter-right {
+  animation: pageEnterFromRight 0.3s var(--ease-ios) both;
+}
+
+.anim-enter-left {
+  animation: pageEnterFromLeft 0.3s var(--ease-ios) both;
+}
+
+.anim-enter-zoom {
+  animation: pageEnterZoom 0.32s var(--ease-ios) both;
+}
+
+.anim-q-next {
+  animation: questionSlideNext 0.28s var(--ease-ios) both;
+}
+
+.anim-q-prev {
+  animation: questionSlidePrev 0.28s var(--ease-ios) both;
+}
+
+/* =========================================================
+   通用液态玻璃分段滑动胶囊（预览/测试、题型导航、顺序/乱序共用）
+   ========================================================= */
+.liquid-segment {
+  position: relative;
+  display: grid;
+  padding: 4px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(
+    155deg,
+    rgba(255, 255, 255, 0.58) 0%,
+    rgba(226, 234, 248, 0.44) 100%
+  );
+  backdrop-filter: blur(20px) saturate(190%);
+  -webkit-backdrop-filter: blur(20px) saturate(190%);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  box-shadow:
+    inset 0 1.5px 3px rgba(15, 23, 42, 0.06),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.88),
+    0 6px 18px -6px rgba(15, 23, 42, 0.12);
+}
+
+.segment-thumb {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  height: calc(100% - 8px);
+  pointer-events: none;
+  transform: translate3d(0, 0, 0);
+  transition: transform 0.38s var(--ease-liquid), width 0.38s var(--ease-liquid);
+  will-change: transform, width;
+}
+
+.segment-thumb-glass {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(255, 255, 255, 0.74) 55%,
+    rgba(241, 247, 255, 0.92) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.96);
+  box-shadow:
+    inset 0 1.5px 2px rgba(255, 255, 255, 1),
+    inset 0 -1px 2px rgba(0, 122, 255, 0.08),
+    0 5px 14px -3px rgba(15, 23, 42, 0.16),
+    0 1px 3px rgba(15, 23, 42, 0.06);
+  will-change: transform;
+}
+
+.segment-thumb.is-squishing .segment-thumb-glass {
+  animation: dropletSquish 0.38s var(--ease-ios) both;
+}
+
+.segment-btn {
+  position: relative;
+  z-index: 1;
+  border: none;
+  background: transparent;
+  padding: 0;
+  border-radius: var(--radius-pill);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  white-space: nowrap;
+  transition: color 0.22s ease, transform 0.15s var(--ease-ios);
+}
+
+.segment-btn.is-active {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.segment-btn:active {
+  transform: scale(0.96);
+}
+
+/* =========================================================
+   顶部导航栏 & 预览/测试切换 & 分类液态滑动导航
+   ========================================================= */
+.top-header {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-header);
+  background: linear-gradient(
+    180deg,
+    rgba(244, 247, 252, 0.84) 0%,
+    rgba(244, 247, 252, 0.64) 100%
+  );
+  backdrop-filter: blur(24px) saturate(190%);
+  -webkit-backdrop-filter: blur(24px) saturate(190%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.74);
+  box-shadow: 0 4px 20px -12px rgba(15, 23, 42, 0.12);
+}
+
+.header-inner {
+  max-width: var(--max-w);
+  margin: 0 auto;
+  height: 58px;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.brand-title {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+/* 主页 预览 / 测试 双段胶囊 */
+.mode-switch {
+  grid-template-columns: repeat(2, 1fr);
+  width: 152px;
+  height: 40px;
+}
+
+.mode-thumb {
+  width: calc(50% - 4px);
+}
+
+.mode-switch[data-active="test"] .mode-thumb {
+  transform: translate3d(100%, 0, 0);
+}
+
+/* 分类液态滑动导航容器（带丝滑折叠过渡，不生硬跳变） */
+.category-nav-wrap {
+  max-width: var(--max-w);
+  margin: 0 auto;
+  padding: 2px 16px 12px;
+  overflow: hidden;
+  max-height: 60px;
+  opacity: 1;
+  transition: max-height 0.28s var(--ease-ios), padding 0.28s var(--ease-ios), opacity 0.22s ease;
+}
+
+.category-nav-wrap.is-collapsed {
+  max-height: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* 题目类型液态滑动胶囊（与预览/测试完全一致的交互质感） */
+.category-segment {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  width: 100%;
+  height: 40px;
+  border-radius: 16px;
+}
+
+.category-segment .segment-thumb-glass {
+  border-radius: 12px;
+}
+
+.category-segment .segment-btn {
+  border-radius: 12px;
+  font-size: 12.5px;
+  padding: 0 4px;
+}
+
+.cat-count {
+  font-size: 11px;
+  color: var(--ink-muted);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.category-segment .segment-btn.is-active .cat-count {
+  color: var(--accent-deep);
+}
+
+/* =========================================================
+   预览模式（GPU 性能优化：content-visibility + 轻通透卡片）
+   ========================================================= */
+.view-preview {
+  max-width: var(--max-w);
+  margin: 0 auto;
+  padding: 18px 16px calc(80px + env(safe-area-inset-bottom));
+}
+
+.preview-section {
+  scroll-margin-top: 122px;
+  margin-bottom: 34px;
+}
+
+.preview-section:last-child {
+  margin-bottom: 0;
+}
+
+.section-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 0 0 14px;
+  padding: 0 4px 8px;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+}
+
+.section-heading h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.section-count {
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+
+.preview-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* 预览长列表采用轻量通透玻璃卡片 + content-visibility，切换零卡顿 */
+.preview-card {
+  background: linear-gradient(
+    150deg,
+    rgba(255, 255, 255, 0.9) 0%,
+    rgba(255, 255, 255, 0.78) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  border-radius: 20px;
+  padding: 17px 18px;
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.96),
+    0 8px 22px -12px rgba(15, 23, 42, 0.12),
+    0 2px 6px -2px rgba(15, 23, 42, 0.04);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 168px;
+}
+
+.preview-stem {
+  margin: 0;
+  font-size: 15.5px;
+  line-height: 1.82;
+  color: var(--ink);
+  white-space: pre-line;
+  word-break: break-word;
+}
+
+.preview-stem-qa {
+  font-weight: 600;
+}
+
+.inline-choice-ans {
+  display: inline-block;
+  margin: 0 2px;
+  padding: 0 7px;
+  color: var(--accent-deep);
+  background: var(--accent-tint);
+  border-radius: 8px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.inline-fill-ans {
+  display: inline;
+  padding: 1px 7px;
+  margin: 0 2px;
+  color: var(--accent-deep);
+  background: var(--accent-tint);
+  border-bottom: 1.5px solid rgba(0, 122, 255, 0.45);
+  border-radius: 6px 6px 2px 2px;
+  font-weight: 500;
+}
+
+.preview-options {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.preview-option {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 7px 11px;
+  border-radius: 12px;
+  font-size: 14.5px;
+  line-height: 1.65;
+  color: var(--ink-secondary);
+}
+
+.preview-option-key {
+  flex: 0 0 auto;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.preview-option.is-correct-opt {
+  background: rgba(0, 122, 255, 0.1);
+  color: var(--ink);
+}
+
+.preview-option.is-correct-opt .preview-option-key {
+  color: var(--accent-deep);
+}
+
+/* 多行长答案排版（按原有序号清晰分段，不增删任何文字） */
+.preview-qa-answer {
+  margin-top: 12px;
+  padding: 13px 15px;
+  background: rgba(244, 248, 255, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.82);
+  border-left: 3px solid var(--accent);
+  border-radius: 6px 14px 14px 6px;
+  font-size: 14.5px;
+  line-height: 1.82;
+  color: var(--ink-secondary);
+  word-break: break-word;
+}
+
+.answer-line {
+  margin: 0 0 6px;
+}
+
+.answer-line:last-child {
+  margin-bottom: 0;
+}
+
+.answer-line.is-numbered {
+  padding-left: 0.4em;
+}
+
+.answer-line.is-subnumbered {
+  padding-left: 1.2em;
+}
+
+/* 回到顶部液态玻璃按钮 */
+.back-top-btn {
+  position: fixed;
+  right: 18px;
+  bottom: calc(22px + env(safe-area-inset-bottom));
+  width: 46px;
+  height: 46px;
+  border-radius: 16px;
+  border: 1px solid var(--glass-border);
+  background: var(--glass-bg-strong);
+  backdrop-filter: blur(22px) saturate(190%);
+  -webkit-backdrop-filter: blur(22px) saturate(190%);
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: var(--glass-shadow);
+  z-index: var(--z-float);
+  transition: transform 0.18s var(--ease-ios), background 0.18s ease, box-shadow 0.18s ease;
+}
+
+.back-top-btn:hover {
+  background: var(--glass-bg-hover);
+}
+
+.back-top-btn:active {
+  transform: scale(0.93);
+  box-shadow: var(--glass-shadow-press);
+}
+
+/* =========================================================
+   通用液态玻璃圆角矩形按钮
+   ========================================================= */
+.glass-pill-sm {
+  min-height: 34px;
+  padding: 0 13px;
+  border-radius: 12px;
+  border: 1px solid var(--glass-border);
+  background: var(--glass-bg);
+  backdrop-filter: blur(18px) saturate(185%);
+  -webkit-backdrop-filter: blur(18px) saturate(185%);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.92),
+    0 4px 12px -6px rgba(15, 23, 42, 0.14);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-secondary);
+  transition: background 0.18s ease, color 0.18s ease, transform 0.15s var(--ease-ios);
+}
+
+.glass-pill-sm:hover {
+  background: var(--glass-bg-hover);
+  color: var(--ink);
+}
+
+.glass-pill-sm:active {
+  transform: scale(0.95);
+}
+
+.glass-btn-primary {
+  width: 100%;
+  height: 52px;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  background: linear-gradient(
+    145deg,
+    rgba(0, 122, 255, 0.9) 0%,
+    rgba(0, 102, 235, 0.82) 100%
+  );
+  backdrop-filter: blur(22px) saturate(200%);
+  -webkit-backdrop-filter: blur(22px) saturate(200%);
+  color: #FFFFFF;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  box-shadow:
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.45),
+    inset 0 -1px 2px rgba(0, 56, 148, 0.28),
+    0 12px 26px -8px rgba(0, 122, 255, 0.42);
+  transition: transform 0.16s var(--ease-ios), box-shadow 0.2s ease, opacity 0.2s ease;
+}
+
+.glass-btn-primary:hover:not(:disabled) {
+  box-shadow:
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.55),
+    0 14px 30px -8px rgba(0, 122, 255, 0.5);
+}
+
+.glass-btn-primary:active:not(:disabled) {
+  transform: scale(0.975);
+}
+
+.glass-btn-primary:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.glass-btn-secondary {
+  width: 100%;
+  height: 50px;
+  border-radius: 18px;
+  border: 1px solid var(--glass-border);
+  background: var(--glass-bg-strong);
+  backdrop-filter: blur(22px) saturate(190%);
+  -webkit-backdrop-filter: blur(22px) saturate(190%);
+  color: var(--ink);
+  font-size: 15.5px;
+  font-weight: 500;
+  box-shadow: var(--glass-shadow);
+  transition: transform 0.16s var(--ease-ios), background 0.18s ease;
+}
+
+.glass-btn-secondary:hover {
+  background: var(--glass-bg-hover);
+}
+
+.glass-btn-secondary:active {
+  transform: scale(0.975);
+}
+
+/* =========================================================
+   测试模式 - 选题页（含顺序/乱序并列设置）
+   ========================================================= */
+.view-test-setup {
+  padding-bottom: calc(96px + env(safe-area-inset-bottom));
+}
+
+.setup-container {
+  max-width: var(--max-w);
+  margin: 0 auto;
+  padding: 18px 16px 24px;
+}
+
+.setup-setting-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 16px;
+  margin-bottom: 16px;
+  background: var(--glass-bg-strong);
+  border: 1px solid var(--glass-border);
+  border-radius: 20px;
+  box-shadow: var(--glass-shadow);
+}
+
+.setup-setting-label {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.order-switch {
+  grid-template-columns: repeat(2, 1fr);
+  width: 140px;
+  height: 36px;
+}
+
+.order-thumb {
+  width: calc(50% - 4px);
+}
+
+.order-switch[data-active="random"] .order-thumb {
+  transform: translate3d(100%, 0, 0);
+}
+
+.order-switch .segment-btn {
+  font-size: 13.5px;
+}
+
+.setup-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  padding: 0 2px;
+}
+
+.setup-summary {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.setup-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.setup-categories {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.setup-cat-card {
+  background: var(--glass-bg-strong);
+  border: 1px solid var(--glass-border);
+  border-radius: 20px;
+  box-shadow: var(--glass-shadow);
+  overflow: hidden;
+}
+
+.setup-cat-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  gap: 12px;
+}
+
+.setup-check-label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1 1 auto;
+  min-width: 0;
+  cursor: pointer;
+  user-select: none;
+}
+
+.setup-checkbox {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--accent);
+  cursor: pointer;
+  flex: 0 0 auto;
+  margin: 0;
+}
+
+.setup-cat-name {
+  font-size: 15.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.setup-cat-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.setup-cat-stat {
+  font-size: 13px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.expand-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  background: rgba(255, 255, 255, 0.56);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-secondary);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.9);
+  transition: background 0.16s ease, transform 0.16s var(--ease-ios);
+}
+
+.expand-btn:hover {
+  background: rgba(255, 255, 255, 0.85);
+}
+
+.expand-btn:active {
+  transform: scale(0.93);
+}
+
+.expand-btn svg {
+  transition: transform 0.24s var(--ease-ios);
+}
+
+.expand-btn.is-open svg {
+  transform: rotate(180deg);
+}
+
+.setup-items {
+  border-top: 1px solid rgba(15, 23, 42, 0.06);
+  padding: 6px 16px 10px;
+  display: flex;
+  flex-direction: column;
+  animation: pageEnterZoom 0.24s var(--ease-ios) both;
+}
+
+.setup-item-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.05);
+  cursor: pointer;
+  user-select: none;
+}
+
+.setup-item-row:last-child {
+  border-bottom: none;
+}
+
+.setup-item-row .setup-checkbox {
+  margin-top: 3px;
+}
+
+.setup-item-text {
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--ink-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+.setup-footer {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: var(--z-footer);
+  background: linear-gradient(
+    180deg,
+    rgba(238, 243, 251, 0) 0%,
+    rgba(238, 243, 251, 0.78) 28%,
+    rgba(238, 243, 251, 0.92) 100%
+  );
+  padding: 16px 16px calc(14px + env(safe-area-inset-bottom));
+}
+
+.setup-footer-inner {
+  max-width: var(--max-w);
+  margin: 0 auto;
+}
+
+/* =========================================================
+   测试模式 - 单题答题页（开放无箱子布局 + 零横向滚动条 + 双等宽居中按钮）
+   ========================================================= */
+.view-quiz {
+  height: 100dvh;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.quiz-header {
+  flex: 0 0 auto;
+  width: 100%;
+  max-width: var(--max-w);
+  margin: 0 auto;
+  height: 60px;
+  padding: 8px 16px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.quiz-back-btn {
+  height: 38px;
+  padding: 0 13px 0 9px;
+  border-radius: 14px;
+  border: 1px solid var(--glass-border);
+  background: var(--glass-bg);
+  backdrop-filter: blur(20px) saturate(190%);
+  -webkit-backdrop-filter: blur(20px) saturate(190%);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.95),
+    0 6px 16px -8px rgba(15, 23, 42, 0.16);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+  transition: transform 0.15s var(--ease-ios), background 0.18s ease;
+}
+
+.quiz-back-btn:hover {
+  background: var(--glass-bg-hover);
+}
+
+.quiz-back-btn:active {
+  transform: scale(0.95);
+}
+
+.quiz-category-label {
+  font-size: 13.5px;
+  color: var(--ink-muted);
+  font-weight: 500;
+}
+
+.quiz-progress {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
+  min-width: 56px;
+  text-align: right;
+}
+
+/* 禁止横向溢出并隐藏原生滚动条，杜绝切换瞬间闪出滚动条 */
+.quiz-stage {
+  flex: 1 1 auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  -webkit-overflow-scrolling: touch;
+  width: 100%;
+  max-width: var(--max-w);
+  margin: 0 auto;
+  padding: 18px 20px 24px;
+  display: flex;
+  flex-direction: column;
+}
+
+.quiz-stage::-webkit-scrollbar {
+  display: none;
+}
+
+.quiz-content {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+.quiz-question-head {
+  flex: 0 0 auto;
+  padding: 6px 2px 10px;
+}
+
+.quiz-stem {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 500;
+  line-height: 1.8;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  white-space: pre-line;
+  word-break: break-word;
+}
+
+.quiz-stem-qa {
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+.quiz-body {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 20px 0 8px;
+}
+
+.quiz-body-top {
+  justify-content: flex-start;
+  padding-top: 22px;
+}
+
+/* 选择题：液态玻璃圆角矩形交互选项 */
+.quiz-options {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.quiz-option {
+  width: 100%;
+  min-height: 56px;
+  text-align: left;
+  display: flex;
+  align-items: flex-start;
+  gap: 13px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  border: 2px solid var(--glass-border);
+  background: var(--glass-bg-strong);
+  backdrop-filter: blur(22px) saturate(190%);
+  -webkit-backdrop-filter: blur(22px) saturate(190%);
+  box-shadow: var(--glass-shadow);
+  font-size: 15.5px;
+  line-height: 1.6;
+  color: var(--ink);
+  transition:
+    transform 0.16s var(--ease-ios),
+    border-color 0.2s ease,
+    background 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.quiz-option:hover:not(:disabled) {
+  background: var(--glass-bg-hover);
+  border-color: rgba(255, 255, 255, 0.96);
+}
+
+.quiz-option:active:not(:disabled) {
+  transform: scale(0.975);
+  box-shadow: var(--glass-shadow-press);
+}
+
+.quiz-option:disabled {
+  cursor: default;
+}
+
+.quiz-option-key {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  border-radius: 9px;
+  background: rgba(15, 23, 42, 0.06);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.quiz-option-text {
+  flex: 1 1 auto;
+  padding-top: 1px;
+  word-break: break-word;
+}
+
+.quiz-option.is-correct {
+  border-color: var(--correct);
+  background: linear-gradient(
+    148deg,
+    rgba(240, 253, 244, 0.92) 0%,
+    rgba(220, 252, 231, 0.72) 100%
+  );
+  box-shadow:
+    inset 0 1.5px 1.5px rgba(255, 255, 255, 0.92),
+    0 0 0 3px var(--correct-ring),
+    0 10px 24px -10px rgba(22, 163, 74, 0.34);
+}
+
+.quiz-option.is-correct .quiz-option-key {
+  border-color: var(--correct);
+  background: var(--correct);
+  color: #FFFFFF;
+}
+
+.quiz-option.is-wrong {
+  border-color: var(--wrong);
+  background: linear-gradient(
+    148deg,
+    rgba(254, 242, 242, 0.92) 0%,
+    rgba(254, 226, 226, 0.72) 100%
+  );
+  box-shadow:
+    inset 0 1.5px 1.5px rgba(255, 255, 255, 0.92),
+    0 0 0 3px var(--wrong-ring),
+    0 10px 24px -10px rgba(220, 38, 38, 0.34);
+}
+
+.quiz-option.is-wrong .quiz-option-key {
+  border-color: var(--wrong);
+  background: var(--wrong);
+  color: #FFFFFF;
+}
+
+/* 填空题：空位液态玻璃模糊胶囊 */
+.blur-blank {
+  display: inline-block;
+  margin: 0 3px;
+  padding: 1px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.94),
+    0 3px 10px -4px rgba(15, 23, 42, 0.12);
+  cursor: pointer;
+  vertical-align: baseline;
+  transition: background-color 0.34s ease-out, border-color 0.34s ease-out, box-shadow 0.34s ease-out;
+}
+
+.blur-blank-text {
+  display: inline-block;
+  color: var(--ink);
+  font-weight: 600;
+  filter: blur(9px);
+  opacity: 0.45;
+  transform: scale(0.96);
+  user-select: none;
+  -webkit-user-select: none;
+  will-change: filter, opacity, transform;
+  transition:
+    filter 0.34s cubic-bezier(0.25, 0.1, 0.25, 1),
+    opacity 0.34s ease-out,
+    transform 0.34s cubic-bezier(0.25, 0.1, 0.25, 1),
+    color 0.34s ease-out;
+}
+
+.blur-blank.is-revealed {
+  background: rgba(0, 122, 255, 0.12);
+  border-color: rgba(0, 122, 255, 0.34);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.8);
+}
+
+.blur-blank.is-revealed .blur-blank-text {
+  filter: blur(0px);
+  opacity: 1;
+  transform: scale(1);
+  user-select: text;
+  -webkit-user-select: text;
+  color: var(--accent-deep);
+}
+
+/* 名词解释 / 简答题：中下方独立液态玻璃答案框 */
+.quiz-qa-answer-box {
+  padding: 20px;
+  border-radius: 22px;
+  background: var(--glass-bg-strong);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  cursor: pointer;
+  transition: background 0.34s ease-out, border-color 0.34s ease-out, transform 0.16s var(--ease-ios);
+}
+
+.quiz-qa-answer-box:not(.is-revealed):active {
+  transform: scale(0.985);
+}
+
+.quiz-qa-answer-body {
+  font-size: 15.5px;
+  line-height: 1.88;
+  color: var(--ink-secondary);
+  word-break: break-word;
+  filter: blur(10px);
+  opacity: 0.42;
+  transform: translate3d(0, 3px, 0) scale(0.99);
+  user-select: none;
+  -webkit-user-select: none;
+  will-change: filter, opacity, transform;
+  transition:
+    filter 0.36s cubic-bezier(0.25, 0.1, 0.25, 1),
+    opacity 0.36s ease-out,
+    transform 0.36s cubic-bezier(0.25, 0.1, 0.25, 1),
+    color 0.36s ease-out;
+}
+
+.quiz-qa-answer-box.is-revealed {
+  background: linear-gradient(
+    150deg,
+    rgba(255, 255, 255, 0.95) 0%,
+    rgba(255, 255, 255, 0.78) 100%
+  );
+  border-color: rgba(255, 255, 255, 0.96);
+}
+
+.quiz-qa-answer-box.is-revealed .quiz-qa-answer-body {
+  filter: blur(0px);
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+  user-select: text;
+  -webkit-user-select: text;
+  color: var(--ink);
+}
+
+/* =========================================================
+   底部双等宽居中液态玻璃按钮栏
+   ========================================================= */
+.quiz-dock {
+  flex: 0 0 auto;
+  padding: 12px 16px calc(18px + env(safe-area-inset-bottom));
+  background: linear-gradient(
+    180deg,
+    rgba(237, 242, 250, 0) 0%,
+    rgba(237, 242, 250, 0.72) 40%,
+    rgba(237, 242, 250, 0.92) 100%
+  );
+}
+
+.quiz-dock-inner {
+  max-width: var(--max-w);
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: repeat(2, 136px);
+  justify-content: center;
+  align-items: center;
+  gap: 14px;
+}
+
+.dock-btn {
+  width: 100%;
+  height: 52px;
+  border-radius: 18px;
+  border: 1px solid var(--glass-border);
+  background: var(--glass-bg-strong);
+  backdrop-filter: blur(24px) saturate(200%);
+  -webkit-backdrop-filter: blur(24px) saturate(200%);
+  box-shadow: var(--glass-shadow);
+  color: var(--ink);
+  font-size: 15.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition:
+    transform 0.16s var(--ease-ios),
+    background 0.24s ease,
+    border-color 0.24s ease,
+    color 0.24s ease,
+    box-shadow 0.24s ease,
+    opacity 0.2s ease;
+}
+
+.dock-btn:hover:not(:disabled) {
+  background: var(--glass-bg-hover);
+}
+
+.dock-btn:active:not(:disabled) {
+  transform: scale(0.955);
+  box-shadow: var(--glass-shadow-press);
+}
+
+.dock-btn:disabled {
+  opacity: 0.36;
+  cursor: not-allowed;
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.7),
+    0 4px 12px -6px rgba(15, 23, 42, 0.08);
+}
+
+.dock-btn-action.is-next {
+  border-color: rgba(255, 255, 255, 0.38);
+  background: linear-gradient(
+    145deg,
+    rgba(0, 122, 255, 0.9) 0%,
+    rgba(0, 102, 235, 0.82) 100%
+  );
+  color: #FFFFFF;
+  box-shadow:
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.48),
+    inset 0 -1px 2px rgba(0, 56, 148, 0.25),
+    0 12px 24px -8px rgba(0, 122, 255, 0.45);
+}
+
+.dock-btn-action.is-next:hover:not(:disabled) {
+  background: linear-gradient(
+    145deg,
+    rgba(0, 122, 255, 0.96) 0%,
+    rgba(0, 102, 235, 0.88) 100%
+  );
+}
+
+.dock-btn-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  animation: pageEnterZoom 0.2s var(--ease-ios) both;
+}
+
+/* =========================================================
+   测试完成页
+   ========================================================= */
+.view-quiz-done {
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+}
+
+.done-panel {
+  width: 100%;
+  max-width: 400px;
+  background: var(--glass-bg-strong);
+  backdrop-filter: blur(26px) saturate(190%);
+  -webkit-backdrop-filter: blur(26px) saturate(190%);
+  border: 1px solid var(--glass-border);
+  border-radius: 26px;
+  padding: 34px 24px 26px;
+  box-shadow: var(--glass-shadow);
+  text-align: center;
+}
+
+.done-check {
+  width: 56px;
+  height: 56px;
+  margin: 0 auto 16px;
+  border-radius: 18px;
+  background: rgba(22, 163, 74, 0.14);
+  border: 1px solid rgba(22, 163, 74, 0.28);
+  color: var(--correct);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.done-title {
+  margin: 0 0 8px;
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.done-stats {
+  margin: 0 0 26px;
+  font-size: 14.5px;
+  color: var(--ink-muted);
+}
+
+.done-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* =========================================================
+   桌面端自适应
+   ========================================================= */
+@media (min-width: 640px) {
+  .header-inner {
+    padding: 0 24px;
+  }
+
+  .category-nav-wrap {
+    padding: 2px 24px 12px;
+  }
+
+  .category-segment .segment-btn {
+    font-size: 13.5px;
+  }
+
+  .view-preview {
+    padding: 24px 24px 88px;
+  }
+
+  .preview-card {
+    padding: 20px 22px;
+  }
+
+  .setup-container {
+    padding: 22px 24px 28px;
+  }
+
+  .quiz-header {
+    padding: 12px 24px 0;
+  }
+
+  .quiz-stage {
+    padding: 28px 24px 28px;
+  }
+
+  .quiz-stem {
+    font-size: 21px;
+  }
+
+  .quiz-stem-qa {
+    font-size: 23px;
+  }
+
+  .quiz-dock-inner {
+    grid-template-columns: repeat(2, 152px);
+    gap: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .anim-enter-right,
+  .anim-enter-left,
+  .anim-enter-zoom,
+  .anim-q-next,
+  .anim-q-prev,
+  .segment-thumb.is-squishing .segment-thumb-glass {
+    animation-duration: 0.01ms !important;
+  }
+}
