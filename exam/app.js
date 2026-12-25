@@ -4,6 +4,7 @@
   const BANK = window.QUESTION_BANK;
   const STORAGE_KEY_IDS = 'se_review_selected_ids_v1';
   const STORAGE_KEY_ORDER = 'se_review_order_v1';
+  const STORAGE_KEY_HIDE_INSTALL = 'se_review_hide_install_modal_v1';
 
   const questionsById = new Map(BANK.questions.map((q) => [q.id, q]));
   const categoriesById = new Map(BANK.categories.map((c) => [c.id, c]));
@@ -52,7 +53,15 @@
     viewQuizDone: document.getElementById('view-quiz-done'),
     doneStats: document.getElementById('done-stats'),
     btnRestartQuiz: document.getElementById('btn-restart-quiz'),
-    btnBackSetup: document.getElementById('btn-back-setup')
+    btnBackSetup: document.getElementById('btn-back-setup'),
+
+    installModal: document.getElementById('install-modal'),
+    installModalAsk: document.getElementById('install-modal-ask'),
+    installModalGuide: document.getElementById('install-modal-guide'),
+    installGuideText: document.getElementById('install-guide-text'),
+    btnInstallNever: document.getElementById('btn-install-never'),
+    btnInstallYes: document.getElementById('btn-install-yes'),
+    btnInstallGuideOk: document.getElementById('btn-install-guide-ok')
   };
 
   // 应用状态
@@ -65,6 +74,8 @@
     scrollSpyLocked: false,
     scrollSpyTimer: null,
     setupRendered: false,
+    deferredInstallPrompt: null,
+    installModalCloseTimer: null,
     quiz: {
       total: 0,
       order: 'random',
@@ -114,6 +125,113 @@
       localStorage.setItem(STORAGE_KEY_ORDER, state.quizOrder);
     } catch {
       // 忽略存储限制
+    }
+  }
+
+  function isInstallModalSuppressed() {
+    try {
+      return localStorage.getItem(STORAGE_KEY_HIDE_INSTALL) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  function suppressInstallModalForever() {
+    try {
+      localStorage.setItem(STORAGE_KEY_HIDE_INSTALL, '1');
+    } catch {
+      // 忽略存储限制
+    }
+  }
+
+  function isRunningStandalone() {
+    return (
+      window.matchMedia('(display-mode: standalone)').matches ||
+      window.navigator.standalone === true
+    );
+  }
+
+  function getInstallGuideCopy() {
+    const ua = navigator.userAgent || '';
+    const isWeChat = /MicroMessenger/i.test(ua);
+    const isIOS = /iPhone|iPad|iPod/i.test(ua);
+    const isAndroid = /Android/i.test(ua);
+
+    if (isWeChat) {
+      return '请先点击右上角「···」\n选择「在浏览器中打开」\n再使用浏览器的「添加到主屏幕」即可保存快捷图标。';
+    }
+    if (isIOS) {
+      return '请点击 Safari 底部「分享」按钮\n下滑选择「添加到主屏幕」\n点击右上角「添加」即可在桌面快捷启动。';
+    }
+    if (isAndroid) {
+      return '请点击浏览器右上角或底部的「菜单」按钮\n选择「添加到主屏幕」或「安装应用」\n即可在桌面生成快捷启动图标。';
+    }
+    return '请点击浏览器地址栏右侧的「安装」图标\n或在浏览器菜单中选择「安装应用 / 创建快捷方式」\n即可保存到桌面快捷启动。';
+  }
+
+  function openInstallModal() {
+    if (isInstallModalSuppressed() || isRunningStandalone()) return;
+    if (state.installModalCloseTimer) {
+      window.clearTimeout(state.installModalCloseTimer);
+      state.installModalCloseTimer = null;
+    }
+    els.installModalAsk.classList.remove('is-hidden');
+    els.installModalGuide.classList.add('is-hidden');
+    els.installModal.classList.remove('is-hidden');
+    window.requestAnimationFrame(() => {
+      els.installModal.classList.add('is-open');
+    });
+  }
+
+  function closeInstallModal() {
+    if (els.installModal.classList.contains('is-hidden')) return;
+    els.installModal.classList.remove('is-open');
+    if (state.installModalCloseTimer) {
+      window.clearTimeout(state.installModalCloseTimer);
+    }
+    state.installModalCloseTimer = window.setTimeout(() => {
+      els.installModal.classList.add('is-hidden');
+      state.installModalCloseTimer = null;
+    }, 240);
+  }
+
+  async function handleInstallConfirm() {
+    if (state.deferredInstallPrompt) {
+      const promptEvent = state.deferredInstallPrompt;
+      state.deferredInstallPrompt = null;
+      closeInstallModal();
+      try {
+        promptEvent.prompt();
+        const choice = await promptEvent.userChoice;
+        if (choice && choice.outcome === 'accepted') {
+          suppressInstallModalForever();
+        }
+      } catch {
+        // 忽略取消或异常
+      }
+      return;
+    }
+
+    // 不支持脚本一键安装弹窗的浏览器（如 iOS Safari / 微信），原地切换为极简指引
+    els.installGuideText.textContent = getInstallGuideCopy();
+    els.installModalAsk.classList.add('is-hidden');
+    els.installModalGuide.classList.remove('is-hidden');
+  }
+
+  function registerPwa() {
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      state.deferredInstallPrompt = e;
+    });
+
+    window.addEventListener('appinstalled', () => {
+      state.deferredInstallPrompt = null;
+      suppressInstallModalForever();
+      closeInstallModal();
+    });
+
+    if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost')) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
     }
   }
 
@@ -290,8 +408,11 @@
     if (nextMode === 'preview') {
       if (!silent && prevMode !== 'preview') {
         playAnimation(els.viewPreview, 'anim-enter-left');
+        // 未点击“不再显示”时，每次回到首页再次弹出
+        openInstallModal();
       }
     } else if (nextMode === 'test-setup') {
+      closeInstallModal();
       if (!state.setupRendered) {
         renderTestSetup();
       } else {
@@ -938,6 +1059,19 @@
     els.btnRestartQuiz.addEventListener('click', startQuiz);
     els.btnBackSetup.addEventListener('click', () => setMode('test-setup'));
 
+    // 首页保存到桌面弹窗交互
+    els.btnInstallNever.addEventListener('click', () => {
+      suppressInstallModalForever();
+      closeInstallModal();
+    });
+    els.btnInstallYes.addEventListener('click', handleInstallConfirm);
+    els.btnInstallGuideOk.addEventListener('click', closeInstallModal);
+    els.installModal.addEventListener('click', (e) => {
+      if (e.target === els.installModal) {
+        closeInstallModal();
+      }
+    });
+
     // 键盘快捷支持
     document.addEventListener('keydown', (e) => {
       if (state.mode !== 'quiz') return;
@@ -967,9 +1101,11 @@
     });
   }
 
-  // 初始化：预渲染预览页与选题页，避免首次切换卡顿
+  // 初始化：预渲染预览页与选题页，注册 PWA，并在进入首页时按规则弹窗
+  registerPwa();
   renderPreview();
   renderTestSetup();
   bindEvents();
   setMode('preview', { silent: true });
+  openInstallModal();
 })();
