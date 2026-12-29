@@ -1,10 +1,10 @@
-const CACHE_NAME = 'se-exam-v20261229a';
+const CACHE_NAME = 'se-exam-v20261229b';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=20261229a',
-  './data.js?v=20261229a',
-  './app.js?v=20261229a',
+  './styles.css?v=20261229b',
+  './data.js?v=20261229b',
+  './app.js?v=20261229b',
   './manifest.webmanifest',
   './icon-192.png',
   './icon-512.png'

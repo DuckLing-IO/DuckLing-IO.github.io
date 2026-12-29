@@ -1669,10 +1669,38 @@ input:focus-visible {
   .quiz-stem-qa {
     font-size: 23px;
   }
+}
+
+/* 平板及宽屏：底部双按钮自适应分散至左右两侧，方便双手握持交互；手机端（< 700px）保持原居中位置不变 */
+@media (min-width: 700px) {
+  .quiz-dock {
+    padding:
+      12px
+      max(32px, env(safe-area-inset-right, 0px))
+      calc(28px + env(safe-area-inset-bottom, 0px))
+      max(32px, env(safe-area-inset-left, 0px));
+  }
 
   .quiz-dock-inner {
-    grid-template-columns: repeat(2, 152px);
-    gap: 16px;
+    max-width: 1120px;
+    grid-template-columns: repeat(2, 156px);
+    justify-content: space-between;
+    gap: 24px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .quiz-dock {
+    padding:
+      14px
+      max(48px, env(safe-area-inset-right, 0px))
+      calc(30px + env(safe-area-inset-bottom, 0px))
+      max(48px, env(safe-area-inset-left, 0px));
+  }
+
+  .quiz-dock-inner {
+    max-width: 1200px;
+    grid-template-columns: repeat(2, 168px);
   }
 }
 
