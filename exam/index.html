@@ -11,7 +11,7 @@
   <link rel="apple-touch-icon" href="icon-192.png" />
   <link rel="icon" type="image/png" href="icon-192.png" />
   <title>软件工程复习</title>
-  <link rel="stylesheet" href="styles.css?v=20261229b" />
+  <link rel="stylesheet" href="styles.css?v=20261229c" />
 </head>
 <body>
   <!-- 柔和静态空间环境光底层 -->
@@ -61,29 +61,56 @@
     <!-- 2. 测试模式 - 选题页 -->
     <main id="view-test-setup" class="view view-test-setup is-hidden" aria-label="测试选题">
       <div class="setup-container">
-        <!-- 并列设置：出题顺序（顺序 / 乱序） -->
-        <div class="setup-setting-card">
-          <span class="setup-setting-label">出题顺序</span>
-          <div id="order-switch" class="liquid-segment order-switch" role="radiogroup" aria-label="出题顺序" data-active="random">
-            <span id="order-thumb" class="segment-thumb order-thumb" aria-hidden="true">
-              <span class="segment-thumb-glass"></span>
-            </span>
-            <button
-              type="button"
-              id="order-sequential"
-              class="segment-btn"
-              role="radio"
-              aria-checked="false"
-              data-order="sequential"
-            >顺序</button>
-            <button
-              type="button"
-              id="order-random"
-              class="segment-btn is-active"
-              role="radio"
-              aria-checked="true"
-              data-order="random"
-            >乱序</button>
+        <!-- 并列设置：出题顺序 & 选项顺序（顺序 / 乱序） -->
+        <div class="setup-settings-card">
+          <div class="setup-setting-row">
+            <span class="setup-setting-label">出题顺序</span>
+            <div id="order-switch" class="liquid-segment order-switch" role="radiogroup" aria-label="出题顺序" data-active="random">
+              <span id="order-thumb" class="segment-thumb order-thumb" aria-hidden="true">
+                <span class="segment-thumb-glass"></span>
+              </span>
+              <button
+                type="button"
+                id="order-sequential"
+                class="segment-btn"
+                role="radio"
+                aria-checked="false"
+                data-order="sequential"
+              >顺序</button>
+              <button
+                type="button"
+                id="order-random"
+                class="segment-btn is-active"
+                role="radio"
+                aria-checked="true"
+                data-order="random"
+              >乱序</button>
+            </div>
+          </div>
+
+          <div class="setup-setting-row">
+            <span class="setup-setting-label">选项顺序</span>
+            <div id="option-order-switch" class="liquid-segment order-switch" role="radiogroup" aria-label="选项顺序" data-active="sequential">
+              <span id="option-order-thumb" class="segment-thumb order-thumb" aria-hidden="true">
+                <span class="segment-thumb-glass"></span>
+              </span>
+              <button
+                type="button"
+                id="option-order-sequential"
+                class="segment-btn is-active"
+                role="radio"
+                aria-checked="true"
+                data-option-order="sequential"
+              >顺序</button>
+              <button
+                type="button"
+                id="option-order-random"
+                class="segment-btn"
+                role="radio"
+                aria-checked="false"
+                data-option-order="random"
+              >乱序</button>
+            </div>
           </div>
         </div>
 
@@ -201,7 +228,7 @@
     </div>
   </div>
 
-  <script src="data.js?v=20261229b"></script>
-  <script src="app.js?v=20261229b"></script>
+  <script src="data.js?v=20261229c"></script>
+  <script src="app.js?v=20261229c"></script>
 </body>
 </html>

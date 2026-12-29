@@ -4,6 +4,7 @@
   const BANK = window.QUESTION_BANK;
   const STORAGE_KEY_IDS = 'se_review_selected_ids_v1';
   const STORAGE_KEY_ORDER = 'se_review_order_v1';
+  const STORAGE_KEY_OPTION_ORDER = 'se_review_option_order_v1';
   const STORAGE_KEY_HIDE_INSTALL = 'se_review_hide_install_modal_v1';
 
   const questionsById = new Map(BANK.questions.map((q) => [q.id, q]));
@@ -35,6 +36,10 @@
     orderThumb: document.getElementById('order-thumb'),
     orderSequential: document.getElementById('order-sequential'),
     orderRandom: document.getElementById('order-random'),
+    optionOrderSwitch: document.getElementById('option-order-switch'),
+    optionOrderThumb: document.getElementById('option-order-thumb'),
+    optionOrderSequential: document.getElementById('option-order-sequential'),
+    optionOrderRandom: document.getElementById('option-order-random'),
     setupSummary: document.getElementById('setup-summary'),
     setupCategories: document.getElementById('setup-categories'),
     btnSelectAll: document.getElementById('btn-select-all'),
@@ -69,6 +74,7 @@
     mode: 'preview', // 'preview' | 'test-setup' | 'quiz' | 'quiz-done'
     selectedIds: loadSelectedIds(),
     quizOrder: loadQuizOrder(), // 'sequential' | 'random'
+    optionOrder: loadOptionOrder(), // 'sequential' | 'random'
     expandedCats: new Set(),
     activePreviewCat: BANK.categories[0].id,
     scrollSpyLocked: false,
@@ -79,8 +85,9 @@
     quiz: {
       total: 0,
       order: 'random',
+      optionOrder: 'sequential',
       unseenIds: [],
-      history: [], // [{ id, selectedOption: string|null, revealed: boolean, everCompleted: boolean }]
+      history: [], // [{ id, selectedOption: string|null, options, answerKey, revealed, revealedBlanks, everCompleted }]
       index: 0
     }
   };
@@ -123,6 +130,24 @@
   function saveQuizOrder() {
     try {
       localStorage.setItem(STORAGE_KEY_ORDER, state.quizOrder);
+    } catch {
+      // 忽略存储限制
+    }
+  }
+
+  function loadOptionOrder() {
+    try {
+      const val = localStorage.getItem(STORAGE_KEY_OPTION_ORDER);
+      if (val === 'sequential' || val === 'random') return val;
+    } catch {
+      // 忽略存储限制
+    }
+    return 'sequential';
+  }
+
+  function saveOptionOrder() {
+    try {
+      localStorage.setItem(STORAGE_KEY_OPTION_ORDER, state.optionOrder);
     } catch {
       // 忽略存储限制
     }
@@ -337,6 +362,17 @@
     return picked;
   }
 
+  function shuffleArray(items) {
+    const arr = items.slice();
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = arr[i];
+      arr[i] = arr[j];
+      arr[j] = tmp;
+    }
+    return arr;
+  }
+
   // =========================================================
   // 液态双段/多段焦点滑块同步
   // =========================================================
@@ -370,6 +406,23 @@
 
     if (animate && changed) {
       triggerDropletSquish(els.orderThumb);
+    }
+  }
+
+  function syncOptionOrderSwitch(animate) {
+    const prev = els.optionOrderSwitch.dataset.active;
+    const next = state.optionOrder;
+    const changed = prev !== next;
+
+    els.optionOrderSwitch.dataset.active = next;
+    const isSeq = next === 'sequential';
+    els.optionOrderSequential.classList.toggle('is-active', isSeq);
+    els.optionOrderSequential.setAttribute('aria-checked', String(isSeq));
+    els.optionOrderRandom.classList.toggle('is-active', !isSeq);
+    els.optionOrderRandom.setAttribute('aria-checked', String(!isSeq));
+
+    if (animate && changed) {
+      triggerDropletSquish(els.optionOrderThumb);
     }
   }
 
@@ -420,6 +473,7 @@
         renderTestSetup();
       } else {
         syncOrderSwitch(false);
+        syncOptionOrderSwitch(false);
       }
       window.scrollTo({ top: 0, behavior: 'auto' });
       if (!silent && prevMode !== 'test-setup') {
@@ -578,6 +632,7 @@
   function renderTestSetup() {
     state.setupRendered = true;
     syncOrderSwitch(false);
+    syncOptionOrderSwitch(false);
 
     const selectedCount = state.selectedIds.size;
     const totalCount = BANK.questions.length;
@@ -654,11 +709,32 @@
   // =========================================================
   // 测试模式 - 单题测试（顺序 / 乱序）
   // =========================================================
-  function createHistoryEntry(qId) {
+  function createHistoryEntry(qId, optionOrder) {
     const q = questionsById.get(qId);
+    let displayOptions = null;
+    let answerKey = null;
+
+    if (q && q.type === 'choice') {
+      const labels = q.options.map((opt) => opt.key);
+      const arranged = optionOrder === 'random' ? shuffleArray(q.options) : q.options;
+      displayOptions = arranged.map((opt, idx) => {
+        const displayKey = labels[idx] || opt.key;
+        if (opt.key === q.answer) {
+          answerKey = displayKey;
+        }
+        return {
+          key: displayKey,
+          origKey: opt.key,
+          text: opt.text
+        };
+      });
+    }
+
     return {
       id: qId,
       selectedOption: null,
+      options: displayOptions,
+      answerKey: answerKey || (q ? q.answer : null),
       revealed: false,
       revealedBlanks: q && q.type === 'fill' ? new Array(q.blanks.length).fill(false) : null,
       everCompleted: false
@@ -674,13 +750,15 @@
 
     const unseen = selectedArr.slice();
     const order = state.quizOrder;
+    const optionOrder = state.optionOrder;
     const firstId = drawNextId(unseen, order);
 
     state.quiz = {
       total: selectedArr.length,
       order,
+      optionOrder,
       unseenIds: unseen,
-      history: [createHistoryEntry(firstId)],
+      history: [createHistoryEntry(firstId, optionOrder)],
       index: 0
     };
 
@@ -713,12 +791,14 @@
     if (q.type === 'choice') {
       const answered = entry.selectedOption !== null;
       const showCorrect = answered || entry.revealed;
+      const displayOptions = entry.options || q.options;
+      const correctKey = entry.answerKey || q.answer;
 
-      const optionsHtml = q.options
+      const optionsHtml = displayOptions
         .map((opt) => {
           let cls = 'quiz-option';
           if (showCorrect) {
-            if (opt.key === q.answer) {
+            if (opt.key === correctKey) {
               cls += ' is-correct';
             } else if (answered && opt.key === entry.selectedOption) {
               cls += ' is-wrong';
@@ -820,12 +900,13 @@
   function syncChoiceOptionStates(entry, q) {
     const answered = entry.selectedOption !== null;
     const showCorrect = answered || entry.revealed;
+    const correctKey = entry.answerKey || q.answer;
     const optionBtns = els.quizContent.querySelectorAll('[data-option-key]');
 
     optionBtns.forEach((btn) => {
       const key = btn.dataset.optionKey;
-      btn.classList.toggle('is-correct', showCorrect && key === q.answer);
-      btn.classList.toggle('is-wrong', answered && key === entry.selectedOption && key !== q.answer);
+      btn.classList.toggle('is-correct', showCorrect && key === correctKey);
+      btn.classList.toggle('is-wrong', answered && key === entry.selectedOption && key !== correctKey);
       btn.disabled = answered;
     });
   }
@@ -940,7 +1021,7 @@
     }
 
     const nextId = drawNextId(state.quiz.unseenIds, state.quiz.order);
-    state.quiz.history.push(createHistoryEntry(nextId));
+    state.quiz.history.push(createHistoryEntry(nextId, state.quiz.optionOrder));
     state.quiz.index = state.quiz.history.length - 1;
     els.quizStage.scrollTop = 0;
     renderQuizQuestion('next');
@@ -961,7 +1042,7 @@
       (e) => questionsById.get(e.id).type === 'choice' && e.selectedOption !== null
     );
     const correctChoices = choiceEntries.filter(
-      (e) => e.selectedOption === questionsById.get(e.id).answer
+      (e) => e.selectedOption === (e.answerKey || questionsById.get(e.id).answer)
     ).length;
 
     const orderLabel = state.quiz.order === 'sequential' ? '顺序' : '乱序';
@@ -1038,6 +1119,22 @@
         state.quizOrder = 'random';
         saveQuizOrder();
         syncOrderSwitch(true);
+      }
+    });
+
+    // 选项顺序设置：顺序 / 乱序
+    els.optionOrderSequential.addEventListener('click', () => {
+      if (state.optionOrder !== 'sequential') {
+        state.optionOrder = 'sequential';
+        saveOptionOrder();
+        syncOptionOrderSwitch(true);
+      }
+    });
+    els.optionOrderRandom.addEventListener('click', () => {
+      if (state.optionOrder !== 'random') {
+        state.optionOrder = 'random';
+        saveOptionOrder();
+        syncOptionOrderSwitch(true);
       }
     });
 

@@ -699,17 +699,25 @@ input:focus-visible {
   padding: 18px 16px 24px;
 }
 
-.setup-setting-card {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 11px 16px;
+.setup-settings-card {
   margin-bottom: 16px;
   background: var(--glass-bg-strong);
   border: 1px solid var(--glass-border);
   border-radius: 20px;
   box-shadow: var(--glass-shadow);
+  overflow: hidden;
+}
+
+.setup-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 16px;
+}
+
+.setup-setting-row + .setup-setting-row {
+  border-top: 1px solid rgba(15, 23, 42, 0.06);
 }
 
 .setup-setting-label {
