@@ -295,7 +295,7 @@
     return `${escaped} <span class="inline-choice-ans">${escapeHtml(answer)}</span>`;
   }
 
-  function renderFillStem(question, mode, revealed) {
+  function renderFillStem(question, mode, revealedState) {
     const { segments, blanks } = question;
     let html = '';
     for (let i = 0; i < segments.length; i++) {
@@ -305,8 +305,11 @@
         if (mode === 'preview') {
           html += `<span class="inline-fill-ans">${ans}</span>`;
         } else {
-          const revClass = revealed ? ' is-revealed' : '';
-          html += `<span class="blur-blank${revClass}" data-action="toggle-reveal" title="点击切换显示"><span class="blur-blank-text">${ans}</span></span>`;
+          const isBlankRevealed = Array.isArray(revealedState)
+            ? Boolean(revealedState[i])
+            : Boolean(revealedState);
+          const revClass = isBlankRevealed ? ' is-revealed' : '';
+          html += `<span class="blur-blank${revClass}" data-action="toggle-blank" data-blank-index="${i}" title="点击显示此空"><span class="blur-blank-text">${ans}</span></span>`;
         }
       }
     }
@@ -651,6 +654,17 @@
   // =========================================================
   // 测试模式 - 单题测试（顺序 / 乱序）
   // =========================================================
+  function createHistoryEntry(qId) {
+    const q = questionsById.get(qId);
+    return {
+      id: qId,
+      selectedOption: null,
+      revealed: false,
+      revealedBlanks: q && q.type === 'fill' ? new Array(q.blanks.length).fill(false) : null,
+      everCompleted: false
+    };
+  }
+
   function startQuiz() {
     const selectedArr = BANK.questions
       .filter((q) => state.selectedIds.has(q.id))
@@ -666,14 +680,7 @@
       total: selectedArr.length,
       order,
       unseenIds: unseen,
-      history: [
-        {
-          id: firstId,
-          selectedOption: null,
-          revealed: false,
-          everCompleted: false
-        }
-      ],
+      history: [createHistoryEntry(firstId)],
       index: 0
     };
 
@@ -686,6 +693,10 @@
 
   function isEntryCompleted(entry) {
     if (!entry) return false;
+    const q = questionsById.get(entry.id);
+    if (q && q.type === 'fill') {
+      return Boolean(entry.revealed);
+    }
     return entry.everCompleted || entry.selectedOption !== null || entry.revealed;
   }
 
@@ -732,7 +743,10 @@
         </div>
       `;
     } else if (q.type === 'fill') {
-      const stemHtml = renderFillStem(q, 'quiz', entry.revealed);
+      if (!Array.isArray(entry.revealedBlanks) || entry.revealedBlanks.length !== q.blanks.length) {
+        entry.revealedBlanks = new Array(q.blanks.length).fill(Boolean(entry.revealed));
+      }
+      const stemHtml = renderFillStem(q, 'quiz', entry.revealedBlanks);
       els.quizContent.innerHTML = `
         <div class="quiz-question-head">
           <p class="quiz-stem">${stemHtml}</p>
@@ -827,6 +841,32 @@
     updateQuizDock();
   }
 
+  function handleToggleSingleBlank(blankEl) {
+    const entry = getCurrentEntry();
+    if (!entry || !blankEl) return;
+    const q = questionsById.get(entry.id);
+    if (!q || q.type !== 'fill') return;
+
+    const idx = Number(blankEl.dataset.blankIndex);
+    if (!Number.isInteger(idx) || idx < 0 || idx >= q.blanks.length) return;
+
+    if (!Array.isArray(entry.revealedBlanks) || entry.revealedBlanks.length !== q.blanks.length) {
+      entry.revealedBlanks = new Array(q.blanks.length).fill(Boolean(entry.revealed));
+    }
+
+    // 仅切换当前点击的这一个空位，原地平滑过渡
+    const nextState = !entry.revealedBlanks[idx];
+    entry.revealedBlanks[idx] = nextState;
+    blankEl.classList.toggle('is-revealed', nextState);
+
+    const allRevealed = entry.revealedBlanks.every(Boolean);
+    entry.revealed = allRevealed;
+    if (allRevealed) {
+      entry.everCompleted = true;
+    }
+    updateQuizDock();
+  }
+
   function handleRevealAnswer() {
     const entry = getCurrentEntry();
     if (!entry) return;
@@ -841,13 +881,33 @@
       return;
     }
 
+    if (q.type === 'fill') {
+      if (!Array.isArray(entry.revealedBlanks) || entry.revealedBlanks.length !== q.blanks.length) {
+        entry.revealedBlanks = new Array(q.blanks.length).fill(Boolean(entry.revealed));
+      }
+      // 点击右下角“显示”按钮时，一并将所有未显示的空全部显示出来
+      const nextAll = !entry.revealedBlanks.every(Boolean);
+      entry.revealedBlanks.fill(nextAll);
+      entry.revealed = nextAll;
+      if (nextAll) {
+        entry.everCompleted = true;
+      }
+
+      const blankEls = els.quizContent.querySelectorAll('.blur-blank');
+      blankEls.forEach((el) => {
+        el.classList.toggle('is-revealed', nextAll);
+      });
+      updateQuizDock();
+      return;
+    }
+
     entry.revealed = !entry.revealed;
     if (entry.revealed) {
       entry.everCompleted = true;
     }
 
     // 原地切换 .is-revealed，让模糊 -> 清晰的 CSS transition 丝滑生效
-    const targets = els.quizContent.querySelectorAll('.blur-blank, .quiz-qa-answer-box');
+    const targets = els.quizContent.querySelectorAll('.quiz-qa-answer-box');
     targets.forEach((el) => {
       el.classList.toggle('is-revealed', entry.revealed);
     });
@@ -861,7 +921,7 @@
     renderQuizQuestion('prev');
   }
 
-  function handleNextQuestion() {
+  function handleNextQuestion(force = false) {
     const entry = getCurrentEntry();
     const isLatest = state.quiz.index === state.quiz.history.length - 1;
 
@@ -872,7 +932,7 @@
       return;
     }
 
-    if (!isEntryCompleted(entry)) return;
+    if (!force && !isEntryCompleted(entry)) return;
 
     if (state.quiz.unseenIds.length === 0) {
       setMode('quiz-done');
@@ -880,12 +940,7 @@
     }
 
     const nextId = drawNextId(state.quiz.unseenIds, state.quiz.order);
-    state.quiz.history.push({
-      id: nextId,
-      selectedOption: null,
-      revealed: false,
-      everCompleted: false
-    });
+    state.quiz.history.push(createHistoryEntry(nextId));
     state.quiz.index = state.quiz.history.length - 1;
     els.quizStage.scrollTop = 0;
     renderQuizQuestion('next');
@@ -1042,10 +1097,20 @@
     els.btnPrev.addEventListener('click', handlePrevQuestion);
     els.btnPrimaryAction.addEventListener('click', handlePrimaryAction);
 
+    let lastHorizontalSwipeAt = 0;
+
     els.quizContent.addEventListener('click', (e) => {
+      if (Date.now() - lastHorizontalSwipeAt < 260) return;
+
       const optBtn = e.target.closest('[data-option-key]');
       if (optBtn) {
         handleSelectOption(optBtn.dataset.optionKey);
+        return;
+      }
+
+      const blankEl = e.target.closest('[data-action="toggle-blank"]');
+      if (blankEl) {
+        handleToggleSingleBlank(blankEl);
         return;
       }
 
@@ -1054,6 +1119,135 @@
         handleRevealAnswer();
       }
     });
+
+    // 测试界面左右滑动手势切换上一题 / 下一题（不干扰纵向滚动与边缘返回）
+    let swipeState = null;
+
+    function resetSwipeTransform(animateBack) {
+      if (!els.quizContent) return;
+      if (animateBack) {
+        els.quizContent.style.transition = 'transform 0.22s cubic-bezier(0.32, 0.72, 0, 1)';
+        els.quizContent.style.transform = 'translate3d(0, 0, 0)';
+        window.setTimeout(() => {
+          if (els.quizContent) {
+            els.quizContent.style.transition = '';
+            els.quizContent.style.transform = '';
+          }
+        }, 230);
+      } else {
+        els.quizContent.style.transition = '';
+        els.quizContent.style.transform = '';
+      }
+    }
+
+    els.quizStage.addEventListener(
+      'touchstart',
+      (e) => {
+        if (state.mode !== 'quiz' || e.touches.length !== 1) {
+          swipeState = null;
+          return;
+        }
+        const t = e.touches[0];
+        // 避开屏幕最左右边缘，避免与系统侧滑返回手势冲突
+        if (t.clientX < 16 || t.clientX > window.innerWidth - 16) {
+          swipeState = null;
+          return;
+        }
+        swipeState = {
+          startX: t.clientX,
+          startY: t.clientY,
+          lastX: t.clientX,
+          lastY: t.clientY,
+          startTime: Date.now(),
+          locked: null // 'h' | 'v'
+        };
+      },
+      { passive: true }
+    );
+
+    els.quizStage.addEventListener(
+      'touchmove',
+      (e) => {
+        if (!swipeState || state.mode !== 'quiz' || e.touches.length !== 1) return;
+        const t = e.touches[0];
+        const dx = t.clientX - swipeState.startX;
+        const dy = t.clientY - swipeState.startY;
+        swipeState.lastX = t.clientX;
+        swipeState.lastY = t.clientY;
+
+        if (!swipeState.locked) {
+          if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+          if (Math.abs(dx) > Math.abs(dy) * 1.25) {
+            swipeState.locked = 'h';
+            // 清除旧的进场动画以便平滑跟随手指
+            els.quizContent.classList.remove('anim-q-next', 'anim-q-prev');
+          } else {
+            swipeState.locked = 'v';
+            return;
+          }
+        }
+
+        if (swipeState.locked === 'h') {
+          // 处于第一题还向右滑时增加更强阻尼
+          const isBlockedRight = dx > 0 && state.quiz.index === 0;
+          const damp = isBlockedRight ? 0.14 : 0.32;
+          const offset = Math.max(-72, Math.min(72, dx * damp));
+          els.quizContent.style.transition = 'none';
+          els.quizContent.style.transform = `translate3d(${offset}px, 0, 0)`;
+        }
+      },
+      { passive: true }
+    );
+
+    function finishQuizSwipe(cancelled) {
+      if (!swipeState) return;
+      const s = swipeState;
+      swipeState = null;
+
+      if (s.locked === 'h') {
+        lastHorizontalSwipeAt = Date.now();
+      }
+
+      if (cancelled || s.locked !== 'h' || state.mode !== 'quiz') {
+        resetSwipeTransform(true);
+        return;
+      }
+
+      // 若用户正在选中文字，不触发切题
+      const sel = window.getSelection ? window.getSelection().toString() : '';
+      if (sel) {
+        resetSwipeTransform(true);
+        return;
+      }
+
+      const dx = s.lastX - s.startX;
+      const dy = s.lastY - s.startY;
+      const elapsed = Math.max(1, Date.now() - s.startTime);
+      const velocity = Math.abs(dx) / elapsed;
+      const passedThreshold =
+        Math.abs(dx) >= 50 || (Math.abs(dx) >= 32 && velocity >= 0.35);
+
+      if (passedThreshold && Math.abs(dx) > Math.abs(dy) * 1.25) {
+        if (dx > 0) {
+          // 向右滑 -> 上一题
+          if (state.quiz.index > 0) {
+            resetSwipeTransform(false);
+            handlePrevQuestion();
+            return;
+          }
+        } else {
+          // 向左滑 -> 下一题
+          resetSwipeTransform(false);
+          handleNextQuestion(true);
+          return;
+        }
+      }
+
+      resetSwipeTransform(true);
+    }
+
+    els.quizStage.addEventListener('touchend', () => finishQuizSwipe(false), { passive: true });
+    els.quizStage.addEventListener('touchcancel', () => finishQuizSwipe(true), { passive: true });
 
     // 完成页按钮
     els.btnRestartQuiz.addEventListener('click', startQuiz);
